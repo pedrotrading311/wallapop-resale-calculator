@@ -30,7 +30,10 @@ async def main() -> None:
             Actor.log.info("Diagnóstico Wallapop: %s", motor.ULTIMA_RESPUESTA)
             # Solo se cobra cuando hay un análisis válido: nunca por errores o falta de datos
             if res.get("estado") == "ok":
-                await Actor.push_data(res, charged_event_name="producto-tasado")
+                cobro = await Actor.push_data(res, charged_event_name="producto-tasado")
+                if cobro and cobro.event_charge_limit_reached:
+                    Actor.log.info("Límite de gasto que fijó el usuario alcanzado: paro aquí.")
+                    break
             else:
                 res["diagnostico"] = dict(motor.ULTIMA_RESPUESTA)
                 await Actor.push_data(res)

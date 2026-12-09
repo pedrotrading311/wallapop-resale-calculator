@@ -37,6 +37,10 @@ Choose the market (Spain, Italy, Portugal) and your target margin (default 30 %)
 - **Buyers**: know if a Wallapop listing is cheap or overpriced.
 - **Price-tracking & deal bots**: add real resale value to your alerts.
 
+## Good to know
+
+Prices come from **active Wallapop listings** (asking prices), cleaned of accessories, other models and outliers. Each result includes a sample of the listings used and the cheapest one with its link, so you can check it yourself.
+
 ## Pricing
 
 You pay only for products that get a valid price (`producto-tasado` event). Products with too few listings or errors are **free**.
