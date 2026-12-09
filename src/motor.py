@@ -13,6 +13,9 @@ NAVEGADORES = [
     "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
 ]
 DOMINIOS = {"es": "es.wallapop.com", "it": "it.wallapop.com", "pt": "pt.wallapop.com"}
+# Wallapop busca alrededor de una ubicación: sin ella, desde servidores fuera de España no devuelve nada
+CENTROS = {"es": (40.4168, -3.7038), "it": (45.4642, 9.1900), "pt": (38.7223, -9.1393)}
+ULTIMA_RESPUESTA = {}  # diagnóstico: qué devolvió Wallapop la última vez
 
 # Anuncios que no son el producto (accesorios, piezas, compras, cajas vacías...)
 NO_ES_EL_PRODUCTO = re.compile(
@@ -21,16 +24,22 @@ NO_ES_EL_PRODUCTO = re.compile(
     r"no funciona|para reparar|bloquead|icloud|pegatina|skin|vinilo)\b", re.I)
 
 
-def _anuncios(query: str, pais: str = "es", timeout: int = 15) -> list[dict]:
+def _anuncios(query: str, pais: str = "es", timeout: int = 15, proxies: dict | None = None) -> list[dict]:
     dominio = DOMINIOS.get(pais, DOMINIOS["es"])
     cab = {"User-Agent": random.choice(NAVEGADORES), "Accept": "application/json, text/plain, */*",
            "Accept-Language": f"{pais}-{pais.upper()},{pais};q=0.9", "X-DeviceOS": "0",
            "Origin": f"https://{dominio}", "Referer": f"https://{dominio}/"}
+    lat, lon = CENTROS.get(pais, CENTROS["es"])
     r = requests.get("https://api.wallapop.com/api/v3/search",
-                     params={"keywords": query, "source": "search_box", "order_by": "most_relevance"},
-                     headers=cab, timeout=timeout)
+                     params={"keywords": query, "source": "search_box", "order_by": "most_relevance",
+                             "latitude": lat, "longitude": lon, "country_code": pais.upper()},
+                     headers=cab, timeout=timeout, proxies=proxies)
     r.raise_for_status()
-    return extraer(r.json(), dominio)
+    datos = r.json()
+    anuncios = extraer(datos, dominio)
+    ULTIMA_RESPUESTA.update({"http": r.status_code, "bytes": len(r.content), "anuncios_brutos": len(anuncios),
+                             "claves": list(datos)[:8] if isinstance(datos, dict) else type(datos).__name__})
+    return anuncios
 
 
 def extraer(datos, dominio: str = "es.wallapop.com") -> list[dict]:
@@ -114,10 +123,11 @@ def leer_linea(linea: str) -> tuple[str, float | None]:
     return linea.strip(), None
 
 
-def tasar(linea: str, pais: str = "es", margen_objetivo: float = 30.0, minimo_anuncios: int = 5) -> dict:
+def tasar(linea: str, pais: str = "es", margen_objetivo: float = 30.0, minimo_anuncios: int = 5,
+          proxy_url: str | None = None) -> dict:
     producto, compra = leer_linea(linea)
     try:
-        anuncios = _anuncios(producto, pais)
+        anuncios = _anuncios(producto, pais, proxies={"http": proxy_url, "https": proxy_url} if proxy_url else None)
     except Exception as e:
         return {"producto": producto, "estado": "error", "mensaje": f"Wallapop no respondió ({type(e).__name__})."}
     return analizar(producto, anuncios, compra, margen_objetivo, minimo_anuncios)

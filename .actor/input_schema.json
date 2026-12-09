@@ -8,15 +8,27 @@
       "type": "array",
       "description": "Un producto por línea. Opcional: añade '| precio' con lo que te cuesta comprarlo para calcular tu margen. Ej.: 'PS5 Slim | 399' · One product per line, optionally '| purchase price'.",
       "editor": "stringList",
-      "prefill": ["PS5 Slim | 399", "Nintendo Switch OLED", "LEGO 75192"]
+      "prefill": [
+        "PS5 Slim | 399",
+        "Nintendo Switch OLED",
+        "LEGO 75192"
+      ]
     },
     "pais": {
       "title": "País de Wallapop",
       "type": "string",
       "description": "Mercado donde se mira el precio de reventa.",
       "editor": "select",
-      "enum": ["es", "it", "pt"],
-      "enumTitles": ["España", "Italia", "Portugal"],
+      "enum": [
+        "es",
+        "it",
+        "pt"
+      ],
+      "enumTitles": [
+        "España",
+        "Italia",
+        "Portugal"
+      ],
       "default": "es"
     },
     "margenObjetivo": {
@@ -34,7 +46,18 @@
       "default": 5,
       "minimum": 3,
       "maximum": 50
+    },
+    "proxy": {
+      "title": "Proxy",
+      "type": "object",
+      "description": "Opcional. Usa un proxy (por ejemplo de España) si Wallapop no devuelve resultados.",
+      "editor": "proxy",
+      "prefill": {
+        "useApifyProxy": false
+      }
     }
   },
-  "required": ["productos"]
+  "required": [
+    "productos"
+  ]
 }
