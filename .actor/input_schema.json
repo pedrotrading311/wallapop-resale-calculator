@@ -1,5 +1,5 @@
 {
-  "title": "Wallapop Resale Calculator",
+  "title": "Resale Price Calculator – Wallapop & Vinted",
   "type": "object",
   "schemaVersion": 1,
   "properties": {
@@ -14,22 +14,44 @@
         "LEGO 75192"
       ]
     },
-    "pais": {
-      "title": "País de Wallapop",
-      "type": "string",
-      "description": "Mercado donde se mira el precio de reventa.",
+    "mercados": {
+      "title": "Mercados / Marketplaces",
+      "type": "array",
       "editor": "select",
-      "enum": [
-        "es",
-        "it",
-        "pt"
-      ],
-      "enumTitles": [
-        "España",
-        "Italia",
-        "Portugal"
-      ],
-      "default": "es"
+      "description": "Dónde mirar el precio de reventa. Con 2 o más mercados te dice dónde comprar barato y dónde vender caro. Se cobra una tasación por mercado con precio válido.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "wallapop_es",
+          "wallapop_it",
+          "wallapop_pt",
+          "vinted_es",
+          "vinted_fr",
+          "vinted_it",
+          "vinted_de",
+          "vinted_pt",
+          "vinted_nl",
+          "vinted_be",
+          "vinted_at"
+        ],
+        "enumTitles": [
+          "Wallapop España",
+          "Wallapop Italia",
+          "Wallapop Portugal",
+          "Vinted España",
+          "Vinted Francia",
+          "Vinted Italia",
+          "Vinted Alemania",
+          "Vinted Portugal",
+          "Vinted Países Bajos",
+          "Vinted Bélgica",
+          "Vinted Austria"
+        ]
+      },
+      "default": [
+        "wallapop_es",
+        "vinted_es"
+      ]
     },
     "margenObjetivo": {
       "title": "Margen objetivo (%)",

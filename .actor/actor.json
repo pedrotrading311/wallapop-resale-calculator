@@ -1,8 +1,8 @@
 {
   "actorSpecification": 1,
   "name": "wallapop-resale-calculator",
-  "title": "Wallapop Resale Calculator – Real Price & Profit Margin",
-  "description": "Tell it a product and it returns its REAL second-hand price on Wallapop (median of clean listings), the price to sell fast, the maximum price to pay to hit your target margin, and whether a deal is profitable.",
+  "title": "Resale Price Calculator – Wallapop & Vinted (Price, Margin, Arbitrage)",
+  "description": "Real second-hand price of any product on Wallapop and Vinted (Spain, France, Italy, Germany and more): median price, fast-sale price, max buy price for your margin, and where to buy cheap and sell high.",
   "version": "0.1",
   "input": "./input_schema.json",
   "dockerfile": "../Dockerfile",
@@ -12,8 +12,27 @@
       "views": {
         "overview": {
           "title": "Resultados",
-          "transformation": {"fields": ["producto", "estado", "precio_mediano", "precio_venta_rapida", "precio_compra_maximo", "precio_compra", "margen_pct", "veredicto", "anuncios_analizados"]},
-          "display": {"component": "table"}
+          "transformation": {
+            "fields": [
+              "producto",
+              "estado",
+              "mejor_mercado_compra",
+              "mejor_mercado_venta",
+              "arbitraje",
+              "precio_compra_maximo",
+              "margen_pct",
+              "veredicto",
+              "precio_wallapop_es",
+              "precio_vinted_es",
+              "precio_vinted_fr",
+              "precio_vinted_de",
+              "precio_vinted_it",
+              "mercados_con_precio"
+            ]
+          },
+          "display": {
+            "component": "table"
+          }
         }
       }
     }
