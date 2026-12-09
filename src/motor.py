@@ -138,6 +138,8 @@ def analizar(producto: str, anuncios: list[dict], precio_compra: float | None = 
         "precio_maximo": round(max(precios), 2),
         "margen_objetivo_pct": margen_objetivo,
         "precio_compra_maximo": round(mediana / (1 + margen_objetivo / 100), 2),
+        "muestra_anuncios": [f"{a['precio']:.0f} € · {a['titulo'][:60]}" for a in
+                             sorted((a for a in buenos if a["precio"] in precios), key=lambda a: a["precio"])][:12],
         "anuncio_mas_barato": min((a for a in buenos if a["precio"] in precios), key=lambda a: a["precio"], default=None),
     })
     if precio_compra:
