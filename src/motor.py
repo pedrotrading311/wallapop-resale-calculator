@@ -21,7 +21,42 @@ ULTIMA_RESPUESTA = {}  # diagnóstico: qué devolvió Wallapop la última vez
 NO_ES_EL_PRODUCTO = re.compile(
     r"\b(funda|carcasa|protector|cristal templado|cargador|cable|soporte|caja vac[ií]a|solo caja|"
     r"compro|busco|cambio|alquil|r[ée]plica|replica|copia|piezas|despiece|roto|rota|averiad|"
-    r"no funciona|para reparar|bloquead|icloud|pegatina|skin|vinilo)\b", re.I)
+    r"no funciona|para reparar|bloquead|icloud|pegatina|skin|vinilo|minifigura|minifig|instrucciones|manual|"
+    r"kit de luces|luces led|led kit|bolsa|pieza|repuesto|sticker|mando suelto|solo mando|base de carga)\b", re.I)
+
+# Variantes de modelo: si el anuncio lleva una que NO está en la búsqueda, es otro producto (PS5 Pro ≠ PS5 Slim)
+VARIANTES = {"pro", "max", "plus", "mini", "lite", "ultra", "oled", "slim", "digital", "fat", "se", "air", "xl"}
+
+
+def _norm(t: str) -> str:
+    t = t.lower()
+    for a, b in zip("áéíóúüàèìòùâêîôû", "aeiouuaeiouaeiou"):
+        t = t.replace(a, b)
+    return t
+
+
+SINONIMOS = [(r"play ?station ?(\d)", r"ps\1"), (r"play ?(\d)\b", r"ps\1"), (r"i ?phone", "iphone")]
+
+
+def _palabras(t: str) -> list[str]:
+    t = _norm(t)
+    for a, b in SINONIMOS:
+        t = re.sub(a, b, t)
+    return re.findall(r"[a-z0-9ñ]+", t)
+
+
+def es_el_producto(producto: str, titulo: str) -> bool:
+    if NO_ES_EL_PRODUCTO.search(titulo):
+        return False
+    buscadas = [p for p in _palabras(producto) if len(p) > 1 or p.isdigit()]
+    en_titulo = set(_palabras(titulo))
+    texto = " ".join(_palabras(titulo))
+    faltan = [p for p in buscadas if p not in en_titulo and p not in texto]
+    # Los números (modelo, nº de set) son obligatorios; de las palabras, puede faltar una si la búsqueda es larga
+    # (p. ej. la marca: "switch oled" también es una "nintendo switch oled")
+    if any(any(c.isdigit() for c in p) for p in faltan) or len(faltan) > (1 if len(buscadas) >= 3 else 0):
+        return False
+    return not ((en_titulo & VARIANTES) - set(buscadas))  # sin variantes de otro modelo
 
 
 def _anuncios(query: str, pais: str = "es", timeout: int = 15, proxies: dict | None = None) -> list[dict]:
@@ -78,11 +113,13 @@ def _cuantil(v: list[float], q: float) -> float:
 def analizar(producto: str, anuncios: list[dict], precio_compra: float | None = None,
              margen_objetivo: float = 30.0, minimo_anuncios: int = 5) -> dict:
     """Limpia los anuncios y calcula el precio real y el margen."""
-    palabras = [p for p in re.findall(r"[\wáéíóúñü]+", producto.lower()) if len(p) > 1]
-    buenos = [a for a in anuncios if not NO_ES_EL_PRODUCTO.search(a["titulo"])
-              and sum(p in a["titulo"].lower() for p in palabras) >= max(1, len(palabras) // 2)]
+    buenos = [a for a in anuncios if es_el_producto(producto, a["titulo"])]
     precios = [a["precio"] for a in buenos]
-    # Quitar precios absurdos (packs, precios soñados, accesorios que se cuelan): regla de Tukey
+    # 1) Fuera lo que está muy lejos del precio típico (accesorios que se cuelan, lotes enormes)
+    if len(precios) >= 3:
+        m = statistics.median(precios)
+        precios = [p for p in precios if 0.35 * m <= p <= 3 * m]
+    # 2) Regla de Tukey para los precios extremos que queden
     if len(precios) >= 4:
         q1, q3 = _cuantil(precios, .25), _cuantil(precios, .75)
         rango = q3 - q1
