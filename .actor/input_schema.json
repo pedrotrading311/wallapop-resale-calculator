@@ -1,0 +1,40 @@
+{
+  "title": "Wallapop Resale Calculator",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "productos": {
+      "title": "Productos",
+      "type": "array",
+      "description": "Un producto por línea. Opcional: añade '| precio' con lo que te cuesta comprarlo para calcular tu margen. Ej.: 'PS5 Slim | 399' · One product per line, optionally '| purchase price'.",
+      "editor": "stringList",
+      "prefill": ["PS5 Slim | 399", "Nintendo Switch OLED", "LEGO 75192"]
+    },
+    "pais": {
+      "title": "País de Wallapop",
+      "type": "string",
+      "description": "Mercado donde se mira el precio de reventa.",
+      "editor": "select",
+      "enum": ["es", "it", "pt"],
+      "enumTitles": ["España", "Italia", "Portugal"],
+      "default": "es"
+    },
+    "margenObjetivo": {
+      "title": "Margen objetivo (%)",
+      "type": "integer",
+      "description": "Beneficio que quieres sacar. Se usa para calcular el precio máximo de compra.",
+      "default": 30,
+      "minimum": 0,
+      "maximum": 500
+    },
+    "minimoAnuncios": {
+      "title": "Mínimo de anuncios",
+      "type": "integer",
+      "description": "Anuncios fiables necesarios para dar un precio (más = más preciso).",
+      "default": 5,
+      "minimum": 3,
+      "maximum": 50
+    }
+  },
+  "required": ["productos"]
+}
