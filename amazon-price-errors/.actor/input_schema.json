@@ -1,24 +1,53 @@
 {
-  "title": "Amazon EU Price Error & Fake Discount Finder",
+  "title": "Amazon Price Error & Fake Discount Finder",
   "type": "object",
   "schemaVersion": 1,
   "properties": {
+    "mode": {
+      "title": "What do you want to do?",
+      "type": "string",
+      "editor": "select",
+      "default": "discover",
+      "enum": [
+        "discover",
+        "watch"
+      ],
+      "enumTitles": [
+        "🔍 Discover: find price errors & real deals by keyword or Amazon URL",
+        "👀 Watch: track my products (ASINs) and alert me at my target price"
+      ],
+      "description": "Discover scans Amazon for big discounts and verifies each one. Watch checks a list of specific products every run and alerts you on price errors, new lows or your target price."
+    },
     "keywords": {
-      "title": "Keywords",
+      "title": "🔍 Keywords",
       "type": "array",
       "editor": "stringList",
-      "description": "What to hunt. One per line: brand, product or category (e.g. 'Dyson', 'LEGO Star Wars', 'PS5', 'Makita'). Up to 30.",
+      "sectionCaption": "🔍 What to search (Discover mode)",
+      "description": "Brands, products or categories, one per line: 'Dyson', 'LEGO Star Wars', 'PS5', 'Makita', 'robot vacuum'… Searched on every marketplace you select, using Amazon's own minimum-discount filter.",
       "prefill": [
         "Dyson",
-        "LEGO Star Wars",
-        "Makita"
+        "LEGO"
       ]
+    },
+    "startUrls": {
+      "title": "🔗 Amazon URLs (optional)",
+      "type": "array",
+      "editor": "requestListSources",
+      "description": "Any Amazon search, category, bestseller or deals URL with your own filters. The marketplace is detected from the domain."
+    },
+    "products": {
+      "title": "👀 Products to watch (Watch mode)",
+      "type": "array",
+      "editor": "stringList",
+      "sectionCaption": "👀 Products to watch (Watch mode)",
+      "description": "One per line: an ASIN or an Amazon product URL. Optional target price after '|'. Examples: 'B0CHX3QBCH | 249' or 'https://www.amazon.de/dp/B0CHX3QBCH | 229'. A bare ASIN uses the first marketplace selected below."
     },
     "countries": {
       "title": "Amazon marketplaces",
       "type": "array",
       "editor": "select",
-      "description": "Where to search. The same item is also checked on the other selected marketplaces to verify the real price and find the cheapest country.",
+      "sectionCaption": "🌍 Marketplaces",
+      "description": "17 marketplaces worldwide. Each deal is also checked on the other selected marketplaces with the same currency (euro deals are always cross-checked on at least 3 EU Amazons).",
       "items": {
         "type": "string",
         "enum": [
@@ -26,14 +55,38 @@
           "de",
           "it",
           "fr",
-          "nl"
+          "nl",
+          "be",
+          "ie",
+          "pl",
+          "se",
+          "uk",
+          "us",
+          "ca",
+          "mx",
+          "br",
+          "in",
+          "au",
+          "jp"
         ],
         "enumTitles": [
           "🇪🇸 Amazon.es",
           "🇩🇪 Amazon.de",
           "🇮🇹 Amazon.it",
           "🇫🇷 Amazon.fr",
-          "🇳🇱 Amazon.nl"
+          "🇳🇱 Amazon.nl",
+          "🇧🇪 Amazon.com.be",
+          "🇮🇪 Amazon.ie",
+          "🇵🇱 Amazon.pl",
+          "🇸🇪 Amazon.se",
+          "🇬🇧 Amazon.co.uk",
+          "🇺🇸 Amazon.com",
+          "🇨🇦 Amazon.ca",
+          "🇲🇽 Amazon.com.mx",
+          "🇧🇷 Amazon.com.br",
+          "🇮🇳 Amazon.in",
+          "🇦🇺 Amazon.com.au",
+          "🇯🇵 Amazon.co.jp"
         ]
       },
       "default": [
@@ -48,7 +101,8 @@
       "default": 50,
       "minimum": 10,
       "maximum": 90,
-      "description": "Uses Amazon's own discount filter to find candidates. 50 = only items shown at -50 % or more."
+      "sectionCaption": "🎯 Filters",
+      "description": "Candidates must show at least this discount on Amazon. 50 = '-50 %' or more."
     },
     "minRealDiscount": {
       "title": "Minimum REAL discount (%)",
@@ -56,13 +110,13 @@
       "default": 30,
       "minimum": 5,
       "maximum": 90,
-      "description": "After verification: how far below the item's real price (30-day low + other countries) it must be to count as a real deal. 60 %+ is flagged as a likely price error."
+      "description": "After verification, how far below the item's real price it must be to count as a real deal. 60 %+ (or a decimal shift / broken variant) is flagged as a likely price error."
     },
     "show": {
-      "title": "Show",
+      "title": "Show me",
       "type": "array",
       "editor": "select",
-      "description": "Which verdicts to return (and pay for).",
+      "description": "Verdicts to return (and pay for).",
       "items": {
         "type": "string",
         "enum": [
@@ -74,7 +128,7 @@
         ],
         "enumTitles": [
           "🚨 Likely price errors",
-          "✅ Real deals",
+          "✅ Verified real deals",
           "➖ Small real discounts",
           "🤡 Fake discounts (inflated list price)",
           "❔ Unverified"
@@ -86,85 +140,152 @@
       ]
     },
     "minPrice": {
-      "title": "Minimum price (€)",
+      "title": "Minimum price",
       "type": "integer",
       "default": 20,
       "minimum": 0,
-      "description": "Skip cheap items."
+      "description": "In the marketplace currency."
+    },
+    "maxPrice": {
+      "title": "Maximum price (optional)",
+      "type": "integer",
+      "minimum": 0
+    },
+    "minRating": {
+      "title": "Minimum star rating (optional)",
+      "type": "string",
+      "editor": "select",
+      "enum": [
+        "0",
+        "3.5",
+        "4",
+        "4.3",
+        "4.5"
+      ],
+      "enumTitles": [
+        "Any",
+        "3.5★+",
+        "4★+",
+        "4.3★+",
+        "4.5★+"
+      ],
+      "default": "0"
     },
     "onlySoldByAmazon": {
       "title": "Only sold by Amazon",
       "type": "boolean",
       "default": false,
-      "description": "Skip third-party sellers (safer: orders are rarely cancelled without reason)."
+      "description": "Skip third-party sellers (their price errors are cancelled more often)."
     },
     "onlyNewDeals": {
       "title": "🔔 Only new deals (for scheduled runs)",
       "type": "boolean",
       "default": false,
-      "description": "Remembers what you already got for 10 days and only returns new deals or further price drops. Turn on when you schedule the Actor."
+      "sectionCaption": "🔔 Alerts & automation",
+      "description": "Remembers what you already got for 10 days and only returns new deals or further price drops. Turn it on when you schedule the Actor."
     },
     "telegramBotToken": {
-      "title": "🔔 Telegram bot token (optional)",
+      "title": "Telegram bot token",
       "type": "string",
       "editor": "textfield",
       "isSecret": true,
-      "description": "Get each deal on your phone. Create a free bot with @BotFather and paste its token. Stored encrypted."
+      "description": "Free alerts on your phone or auto-posting to your Telegram channel. Create a bot with @BotFather and paste its token (stored encrypted)."
     },
     "telegramChatId": {
-      "title": "🔔 Telegram chat ID (optional)",
+      "title": "Telegram chat or channel",
       "type": "string",
       "editor": "textfield",
-      "description": "Your chat ID (ask @userinfobot). Open your bot and press Start once."
+      "description": "Your chat ID (ask @userinfobot) or your channel '@name' (add the bot as channel admin). Deals arrive with photo, verdict, evidence and link."
+    },
+    "discordWebhookUrl": {
+      "title": "Discord webhook URL",
+      "type": "string",
+      "editor": "textfield",
+      "isSecret": true,
+      "description": "Channel settings → Integrations → Webhooks → copy URL."
+    },
+    "webhookUrl": {
+      "title": "Webhook URL (Make, Zapier, n8n, Slack, your API)",
+      "type": "string",
+      "editor": "textfield",
+      "isSecret": true,
+      "description": "Each deal is POSTed as JSON."
+    },
+    "language": {
+      "title": "Language of alerts and ready-to-post texts",
+      "type": "string",
+      "editor": "select",
+      "enum": [
+        "en",
+        "es",
+        "it",
+        "de",
+        "fr",
+        "pt"
+      ],
+      "enumTitles": [
+        "English",
+        "Español",
+        "Italiano",
+        "Deutsch",
+        "Français",
+        "Português"
+      ],
+      "default": "en"
+    },
+    "affiliateTags": {
+      "title": "💰 Amazon affiliate tags (optional)",
+      "type": "object",
+      "editor": "json",
+      "description": "Earn commission on every deal you share: your Associates tag per marketplace, e.g. {\"es\": \"mytag-21\", \"de\": \"mytag0b-21\", \"us\": \"mytag-20\"}. Added to links, alerts and postText.",
+      "prefill": {}
     },
     "verifyDeals": {
       "title": "Verify every deal",
       "type": "boolean",
       "default": true,
-      "description": "Opens each candidate on its marketplace (30-day low, seller, stock, variants) and on the other marketplaces. Turn off only for a quick raw scan."
+      "sectionCaption": "⚙️ Advanced",
+      "description": "Opens each candidate (30-day low, seller, stock, variants, coupon) and the same item on the other marketplaces. Turn off only for a quick, cheaper raw scan."
     },
     "maxDealsToVerify": {
       "title": "Max deals to verify per run",
       "type": "integer",
       "default": 25,
       "minimum": 1,
-      "maximum": 200,
+      "maximum": 300,
       "description": "Biggest discounts first."
     },
     "maxPagesPerSearch": {
-      "title": "Result pages per keyword and country",
+      "title": "Result pages per search",
       "type": "integer",
       "default": 1,
       "minimum": 1,
-      "maximum": 5
+      "maximum": 10
     },
     "delaySeconds": {
-      "title": "Delay between requests (s)",
+      "title": "Delay between requests (seconds)",
       "type": "integer",
       "default": 2,
       "minimum": 0,
       "maximum": 20
     },
+    "residentialFallback": {
+      "title": "Automatic residential fallback",
+      "type": "boolean",
+      "default": true,
+      "description": "If Amazon blocks the default proxy 3 times in a row, switch to residential proxies for the rest of the run (included in the price)."
+    },
     "proxy": {
       "title": "Proxy",
       "type": "object",
       "editor": "proxy",
-      "description": "Amazon blocks datacenter IPs: residential proxy is recommended and included in the price.",
       "default": {
-        "useApifyProxy": true,
-        "apifyProxyGroups": [
-          "RESIDENTIAL"
-        ]
+        "useApifyProxy": true
       },
       "prefill": {
-        "useApifyProxy": true,
-        "apifyProxyGroups": [
-          "RESIDENTIAL"
-        ]
-      }
+        "useApifyProxy": true
+      },
+      "description": "Default Apify proxy works best for Amazon; residential is used automatically as fallback."
     }
-  },
-  "required": [
-    "keywords"
-  ]
+  }
 }

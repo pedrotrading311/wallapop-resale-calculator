@@ -6,122 +6,260 @@ import requests
 from apify import Actor
 
 from . import amazon
-from .analysis import judge, telegram_text
+from .amazon import MARKETS
+from .analysis import VERDICTS, judge, post_text, telegram_html
 
 SEEN_STORE = "amazon-price-errors-seen"
+HISTORY_STORE = "amazon-price-history"
 FORGET_DAYS = 10
-DEFAULT_SHOW = ["PRICE_ERROR", "REAL_DEAL"]
+HISTORY_POINTS = 60
+HISTORY_ITEMS = 5000
+EUR_HELPERS = ["de", "fr", "it", "es"]
 
 
-def _telegram(token: str, chat: str, text: str) -> None:
+# ----------------------------------------------------------------------------- delivery
+def _post(url: str, **kw) -> bool:
     try:
-        requests.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=15,
-                      json={"chat_id": chat, "text": text, "parse_mode": "HTML"})
+        return requests.post(url, timeout=15, **kw).ok
     except Exception:
-        pass
+        return False
+
+
+def deliver(d: dict, cfg: dict) -> None:
+    if cfg["tg_token"] and cfg["tg_chat"]:
+        payload = {"chat_id": cfg["tg_chat"], "parse_mode": "HTML"}
+        if d.get("image"):
+            _post(f"https://api.telegram.org/bot{cfg['tg_token']}/sendPhoto",
+                  json={**payload, "photo": d["image"], "caption": telegram_html(d, cfg["lang"])[:1020]}) or \
+                _post(f"https://api.telegram.org/bot{cfg['tg_token']}/sendMessage",
+                      json={**payload, "text": telegram_html(d, cfg["lang"])})
+        else:
+            _post(f"https://api.telegram.org/bot{cfg['tg_token']}/sendMessage",
+                  json={**payload, "text": telegram_html(d, cfg["lang"])})
+    if cfg["discord"]:
+        _post(cfg["discord"], json={"content": post_text(d, cfg["lang"])[:1900]})
+    if cfg["webhook"]:
+        _post(cfg["webhook"], json=d)
+
+
+# ----------------------------------------------------------------------------- helpers
+def cross_countries(cc: str, selected: list[str]) -> list[str]:
+    cur = MARKETS[cc][3]
+    same = [c for c in selected if c != cc and MARKETS[c][3] == cur]
+    if not same and cur == "EUR":
+        same = [c for c in EUR_HELPERS if c != cc][:3]
+    return same
+
+
+def history_stats(points: list) -> dict:
+    prices = [p for _, p in points]
+    if not prices:
+        return {"points": 0}
+    s = sorted(prices)
+    return {"points": len(s), "median": s[len(s) // 2], "min": s[0], "max": s[-1]}
+
+
+def with_tag(url: str, cc: str, tags: dict) -> str | None:
+    tag = (tags or {}).get(cc) or (tags or {}).get("default")
+    return f"{url}?tag={tag}" if tag else None
 
 
 async def main() -> None:
     async with Actor:
         inp = await Actor.get_input() or {}
-        keywords = [str(k).strip() for k in inp.get("keywords", []) if str(k).strip()][:30]
-        countries = [c for c in (inp.get("countries") or ["es", "de", "it"]) if c in amazon.PAISES]
+        mode = inp.get("mode", "discover")
+        countries = [c for c in (inp.get("countries") or ["es", "de", "it"]) if c in MARKETS]
+        keywords = [str(k).strip() for k in inp.get("keywords", []) if str(k).strip()][:50]
+        start_urls = [(u.get("url") if isinstance(u, dict) else str(u)).strip() for u in inp.get("startUrls", [])]
+        start_urls = [u for u in start_urls if u and amazon.pais_de_url(u)][:50]
+        products = [str(p).strip() for p in inp.get("products", []) if str(p).strip()][:500]
         min_disc = max(10, min(90, int(inp.get("minDiscount", 50))))
-        pages = max(1, min(5, int(inp.get("maxPagesPerSearch", 1))))
+        pages = max(1, min(10, int(inp.get("maxPagesPerSearch", 1))))
         verify = bool(inp.get("verifyDeals", True))
         max_verify = int(inp.get("maxDealsToVerify", 25))
         min_price = float(inp.get("minPrice", 20))
+        max_price = float(inp.get("maxPrice") or 0)
+        min_rating = float(inp.get("minRating") or 0)
         min_real = float(inp.get("minRealDiscount", 30))
-        show = set(inp.get("show") or DEFAULT_SHOW)
+        show = set(inp.get("show") or ["PRICE_ERROR", "REAL_DEAL"]) & set(VERDICTS)
         only_amazon = bool(inp.get("onlySoldByAmazon", False))
         only_new = bool(inp.get("onlyNewDeals", False))
-        token, chat = (inp.get("telegramBotToken") or "").strip(), str(inp.get("telegramChatId") or "").strip()
-        if not keywords or not countries:
-            await Actor.push_data({"error": "Add at least one keyword and one country."})
+        tags = inp.get("affiliateTags") or {}
+        cfg = {"tg_token": (inp.get("telegramBotToken") or "").strip(),
+               "tg_chat": str(inp.get("telegramChatId") or "").strip(),
+               "discord": (inp.get("discordWebhookUrl") or "").strip(),
+               "webhook": (inp.get("webhookUrl") or "").strip(),
+               "lang": inp.get("language", "en")}
+
+        if mode == "watch" and not products:
+            await Actor.fail(status_message="Watch mode: add at least one ASIN or Amazon product URL in 'Products'.")
+            return
+        if mode != "watch" and not (keywords or start_urls):
+            await Actor.fail(status_message="Add at least one keyword or Amazon URL.")
             return
 
-        proxy_cfg = None
-        proxy_input = inp.get("proxy") or {"useApifyProxy": True, "apifyProxyGroups": ["RESIDENTIAL"]}
-        if proxy_input.get("useApifyProxy") or proxy_input.get("proxyUrls"):
-            try:
-                proxy_cfg = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
-            except Exception as e:
-                Actor.log.warning("Proxy unavailable (%s) — running without proxy, Amazon may block.", e)
+        # Proxies: datacenter first (Amazon blocks it LESS than residential), residential as automatic fallback
         loop = asyncio.get_running_loop()
+        proxy_input = inp.get("proxy") or {"useApifyProxy": True}
+        main_cfg = backup_cfg = None
+        try:
+            if proxy_input.get("useApifyProxy") or proxy_input.get("proxyUrls"):
+                main_cfg = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
+            if inp.get("residentialFallback", True) and proxy_input.get("useApifyProxy", True) and \
+                    "RESIDENTIAL" not in (proxy_input.get("apifyProxyGroups") or []):
+                backup_cfg = await Actor.create_proxy_configuration(groups=["RESIDENTIAL"])
+        except Exception as e:
+            Actor.log.warning("Proxy setup: %s", e)
 
-        def new_ip():
-            if not proxy_cfg:
-                return None
-            return asyncio.run_coroutine_threadsafe(proxy_cfg.new_url(), loop).result(30)
+        def ip_from(c):
+            return (lambda: asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30)) if c else None
 
-        reader = amazon.Lector(new_ip, pausa=float(inp.get("delaySeconds", 2)))
+        reader = amazon.Lector(ip_from(main_cfg), ip_from(backup_cfg), pausa=float(inp.get("delaySeconds", 2)))
 
-        store = await Actor.open_key_value_store(name=SEEN_STORE)
-        seen: dict = (await store.get_value("seen") or {}) if only_new else {}
+        seen_store = await Actor.open_key_value_store(name=SEEN_STORE)
+        hist_store = await Actor.open_key_value_store(name=HISTORY_STORE)
         now = time.time()
+        seen: dict = (await seen_store.get_value("seen") or {}) if only_new else {}
         seen = {k: v for k, v in seen.items() if now - v.get("t", 0) < FORGET_DAYS * 86400}
+        history: dict = await hist_store.get_value("history") or {}
+        state = {"stop": False, "delivered": 0, "checked": 0}
 
-        # 1) Search: Amazon's own "minimum discount" filter does the heavy lifting
-        candidates: dict[tuple, amazon.Anuncio] = {}
-        stop = False
-        for kw in keywords:
-            for cc in countries:
-                for page in range(1, pages + 1):
-                    html = await asyncio.to_thread(reader.get, amazon.url_busqueda(cc, kw, min_disc, page), cc)
-                    if html is None:
-                        Actor.log.warning("%s · %s p%d: blocked or empty", amazon.NOMBRES[cc], kw, page)
-                        break
-                    found = amazon.busqueda(html, cc)
-                    r = await Actor.charge("search-page")
-                    stop = bool(r and r.event_charge_limit_reached)
-                    for a in found:
-                        if a.precio >= min_price and a.tachado and (1 - a.precio / a.tachado) * 100 >= min_disc - 1:
-                            candidates.setdefault((cc, a.asin), a)
-                    Actor.log.info("%s · '%s' p%d → %d products, %d candidates so far",
-                                   amazon.NOMBRES[cc], kw, page, len(found), len(candidates))
-                    if len(found) < 10 or stop:
-                        break
-                if stop:
-                    break
-            if stop:
-                break
+        async def charge(event: str) -> None:
+            r = await Actor.charge(event)
+            if r and r.event_charge_limit_reached:
+                state["stop"] = True
 
-        # Biggest crossed-out discounts first
-        ordered = sorted(candidates.values(), key=lambda a: a.precio / a.tachado)
-        delivered = 0
-        for i, a in enumerate(ordered):
-            if stop:
-                break
-            offer = {"asin": a.asin, "title": a.nombre, "country": a.pais, "marketplace": amazon.NOMBRES[a.pais],
-                     "url": a.url, "image": a.imagen, "price": a.precio, "listPrice": a.tachado,
+        async def build_offer(cc: str, asin: str, base: dict, do_verify: bool) -> dict:
+            offer = {"asin": asin, "country": cc, "marketplace": MARKETS[cc][1], "url": f"https://www.{MARKETS[cc][0]}/dp/{asin}",
                      "lowest30d": None, "variants": [], "otherCountries": {}, "soldByAmazon": None, "inStock": None,
-                     "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-            # 2) Verify against references the seller cannot fake
-            if verify and i < max_verify:
-                html = await asyncio.to_thread(reader.get, a.url, a.pais)
+                     "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), **base}
+            if do_verify:
+                html = await asyncio.to_thread(reader.get, offer["url"], cc)
                 if html:
-                    f = amazon.ficha(html, a.pais, a.asin)
+                    f = amazon.ficha(html, cc, asin)
                     if f.precio:
                         offer["price"] = f.precio
+                    for k, v in {"title": f.nombre, "listPrice": f.tachado, "image": f.imagen, "rating": f.rating,
+                                 "reviews": f.reviews, "coupon": f.coupon}.items():
+                        if v and not offer.get(k):
+                            offer[k] = v
                     offer.update({"lowest30d": f.precio_30d, "variants": f.variantes,
                                   "soldByAmazon": f.vendido_por_amazon, "inStock": f.en_stock})
-                for cc in countries:
-                    if cc == a.pais:
-                        continue
-                    h = await asyncio.to_thread(reader.get, f"https://www.{amazon.PAISES[cc]}/dp/{a.asin}", cc)
+                for c2 in cross_countries(cc, countries):
+                    h = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/dp/{asin}", c2)
                     if h:
-                        f2 = amazon.ficha(h, cc, a.asin)
+                        f2 = amazon.ficha(h, c2, asin)
                         if f2.precio and f2.en_stock is not False:
-                            offer["otherCountries"][cc] = f2.precio
-                r = await Actor.charge("deal-checked")  # verificar gasta proxy: se cobra aunque luego se descarte
-                stop = bool(r and r.event_charge_limit_reached)
-            result = judge(offer, min_real)
+                            offer["otherCountries"][c2] = f2.precio
+            key = f"{cc}:{asin}"
+            pts = history.get(key, [])
+            offer["history"] = history_stats(pts)
+            if offer.get("price"):
+                if not pts or now - pts[-1][0] > 3600 or abs(pts[-1][1] - offer["price"]) > 0.01:
+                    pts.append([now, offer["price"]])
+                history[key] = pts[-HISTORY_POINTS:]
+            offer["affiliateUrl"] = with_tag(offer["url"], cc, tags)
+            return offer
+
+        def finalize(result: dict) -> dict:
             result.pop("variants", None)
-            if result["verdict"] not in show:
+            result["verdictText"] = {"PRICE_ERROR": "🚨 Likely price error", "REAL_DEAL": "✅ Real deal",
+                                     "SMALL_REAL_DISCOUNT": "➖ Small real discount",
+                                     "INFLATED_LIST_PRICE": "🤡 Fake discount", "UNVERIFIED": "❔ Unverified"}[result["verdict"]]
+            result["postText"] = post_text(result, cfg["lang"])
+            return result
+
+        # ============================================================ WATCH MODE (ASIN watchlist + target price)
+        if mode == "watch":
+            await Actor.set_status_message(f"Checking {len(products)} products…")
+            for line in products:
+                if state["stop"]:
+                    break
+                ref, _, target = line.partition("|")
+                asin = amazon.asin_de(ref)
+                cc = amazon.pais_de_url(ref) or countries[0]
+                if not asin:
+                    Actor.log.warning("Not an ASIN or Amazon product URL: %s", ref)
+                    continue
+                target_price = amazon.leer_precio(target) if target else None
+                offer = await build_offer(cc, asin, {"title": asin, "price": None}, True)
+                if not offer.get("price"):
+                    await Actor.push_data({"asin": asin, "marketplace": MARKETS[cc][1], "url": offer["url"],
+                                           "status": "blocked_or_unavailable",
+                                           "message": "Amazon did not show a price (blocked, out of stock or removed). Not charged."})
+                    continue
+                result = judge(offer, min_real)
+                result["targetPrice"] = target_price
+                result["targetReached"] = bool(target_price and result["price"] <= target_price)
+                new_low = any(s.startswith("New lowest") for s in result["signals"])
+                result["alert"] = result["targetReached"] or new_low or result["verdict"] in show - {"UNVERIFIED"}
+                result["status"] = "ok"
+                finalize(result)
+                await Actor.push_data(result, charged_event_name="product-checked")
+                state["checked"] += 1
+                key = f"watch:{cc}:{asin}"
+                before = seen.get(key)
+                if result["alert"] and not (only_new and before and result["price"] >= before["price"] * 0.97):
+                    deliver(result, cfg)
+                    seen[key] = {"t": now, "price": result["price"]}
+            await hist_store.set_value("history", dict(list(history.items())[-HISTORY_ITEMS:]))
+            await seen_store.set_value("seen", seen)
+            await Actor.set_status_message(f"Done: {state['checked']} products checked.")
+            await Actor.set_value("OUTPUT", {"mode": "watch", "checked": state["checked"],
+                                             "pagesRead": reader.paginas, "blocks": reader.bloqueos})
+            return
+
+        # ============================================================ DISCOVER MODE (find deals)
+        searches = [(cc, amazon.url_busqueda(cc, kw, min_disc, 1), kw) for kw in keywords for cc in countries]
+        searches += [(amazon.pais_de_url(u), u, u) for u in start_urls]
+        candidates: dict[tuple, amazon.Anuncio] = {}
+        await Actor.set_status_message(f"Scanning {len(searches)} searches…")
+        for cc, url, label in searches:
+            for page in range(1, pages + 1):
+                if state["stop"]:
+                    break
+                u = amazon.con_pagina(url, page)
+                html = await asyncio.to_thread(reader.get, u, cc)
+                if html is None:
+                    Actor.log.warning("%s · %s p%d: blocked or empty", MARKETS[cc][1], label[:60], page)
+                    break
+                found = amazon.busqueda(html, cc)
+                await charge("search-page")
+                for a in found:
+                    disc = (1 - a.precio / a.tachado) * 100 if a.tachado else 0
+                    if a.precio < min_price or (max_price and a.precio > max_price):
+                        continue
+                    if min_rating and a.rating and a.rating < min_rating:
+                        continue
+                    if disc >= min_disc - 1:
+                        candidates.setdefault((cc, a.asin), a)
+                Actor.log.info("%s · '%s' p%d → %d products, %d candidates", MARKETS[cc][1], label[:60], page,
+                               len(found), len(candidates))
+                if len(found) < 10:
+                    break
+
+        if reader.paginas == 0:
+            msg = ("Amazon blocked every request in this run. Nothing was charged except the attempt. "
+                   "Try again later, lower the number of searches or enable residential proxy.")
+            await Actor.push_data({"status": "blocked", "message": msg})
+            await Actor.set_status_message(msg)
+            return
+
+        ordered = sorted(candidates.values(), key=lambda a: a.precio / a.tachado)
+        await Actor.set_status_message(f"Verifying {min(len(ordered), max_verify)} of {len(ordered)} candidates…")
+        for i, a in enumerate(ordered):
+            if state["stop"]:
+                break
+            do_verify = verify and i < max_verify
+            base = {"title": a.nombre, "price": a.precio, "listPrice": a.tachado, "image": a.imagen,
+                    "rating": a.rating, "reviews": a.reviews, "coupon": a.coupon}
+            offer = await build_offer(a.pais, a.asin, base, do_verify)
+            if do_verify:
+                await charge("deal-checked")
+            result = judge(offer, min_real)
+            if result["verdict"] not in show or result.get("inStock") is False:
                 continue
             if only_amazon and result.get("soldByAmazon") is False:
-                continue
-            if result.get("inStock") is False:
                 continue
             key = f"{a.pais}:{a.asin}"
             if only_new:
@@ -129,16 +267,20 @@ async def main() -> None:
                 if before and result["price"] >= before["price"] * 0.97:
                     continue
                 seen[key] = {"t": now, "price": result["price"]}
-                await store.set_value("seen", seen)
+            finalize(result)
             event = "price-error-found" if result["verdict"] == "PRICE_ERROR" else "deal-found"
             await Actor.push_data(result, charged_event_name=event)
-            delivered += 1
-            if token and chat:
-                _telegram(token, chat, telegram_text(result))
-            Actor.log.info("%s · %s · %.2f € (real %s %%) → %s", result["marketplace"], a.asin, result["price"],
+            state["delivered"] += 1
+            deliver(result, cfg)
+            Actor.log.info("%s · %s · %s (real %s %%) → %s", MARKETS[a.pais][1], a.asin, result["price"],
                            result.get("realDiscountPct"), result["verdict"])
 
-        summary = {"keywords": len(keywords), "countries": countries, "pagesRead": reader.paginas,
-                   "blocks": reader.bloqueos, "candidates": len(candidates), "delivered": delivered}
+        await hist_store.set_value("history", dict(list(history.items())[-HISTORY_ITEMS:]))
+        if only_new:
+            await seen_store.set_value("seen", seen)
+        summary = {"mode": "discover", "searches": len(searches), "pagesRead": reader.paginas,
+                   "blocks": reader.bloqueos, "usedResidentialFallback": reader.respaldo,
+                   "candidates": len(candidates), "delivered": state["delivered"]}
         await Actor.set_value("OUTPUT", summary)
+        await Actor.set_status_message(f"Done: {state['delivered']} deals delivered from {len(candidates)} candidates.")
         Actor.log.info("Done: %s", summary)

@@ -1,9 +1,9 @@
 {
   "actorSpecification": 1,
   "name": "amazon-price-error-finder",
-  "title": "Amazon EU Price Error & Fake Discount Finder (ES, DE, IT, FR, NL)",
-  "description": "Find Amazon price errors and REAL deals across 5 EU marketplaces. Every deal is verified against Amazon's 30-day lowest price and the same item in other countries, so fake 'crossed-out' discounts are exposed. Telegram alerts, cheapest-country arbitrage.",
-  "version": "0.1",
+  "title": "Amazon Price Error & Fake Discount Finder – 17 Countries, Alerts",
+  "description": "Find Amazon price errors and verified real deals on 17 marketplaces (EU, UK, US, CA, MX, BR, IN, AU, JP). Exposes fake crossed-out discounts with Amazon's 30-day low, cross-country prices and price history. Telegram/Discord alerts, watchlist with target price, affiliate links, ready-to-post text.",
+  "version": "1.0",
   "input": "./input_schema.json",
   "dockerfile": "../Dockerfile",
   "storages": {
@@ -16,32 +16,59 @@
             "fields": [
               "image",
               "verdictText",
+              "dealScore",
               "title",
               "price",
+              "currency",
               "listPrice",
               "realDiscountPct",
               "referencePrice",
               "lowest30d",
               "marketplace",
-              "cheapestCountry",
+              "cheapestMarketplace",
               "cheapestPrice",
               "arbitrage",
+              "coupon",
+              "rating",
+              "reviews",
               "soldByAmazon",
-              "signals",
+              "affiliateUrl",
               "url"
             ]
           },
           "display": {
             "component": "table",
             "properties": {
+              "image": {
+                "format": "image"
+              },
               "url": {
                 "format": "link"
               },
-              "price": {
-                "format": "number"
-              },
+              "affiliateUrl": {
+                "format": "link"
+              }
+            }
+          }
+        },
+        "posts": {
+          "title": "Ready to post",
+          "transformation": {
+            "fields": [
+              "image",
+              "verdictText",
+              "postText",
+              "affiliateUrl"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
               "image": {
                 "format": "image"
+              },
+              "affiliateUrl": {
+                "format": "link"
               }
             }
           }

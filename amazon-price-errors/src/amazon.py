@@ -1,39 +1,62 @@
-"""Lectura de Amazon (búsquedas y fichas) en ES, DE, IT, FR y NL.
-Selectores probados durante meses en el bot Radar de Errores."""
+"""Amazon reader (search results and product pages) for 17 marketplaces worldwide.
+Selectors battle-tested for months in the Radar de Errores deal bot."""
 
 import random
 import re
 import time
 from dataclasses import dataclass, field
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 import requests
 from bs4 import BeautifulSoup
 
-PAISES = {"es": "amazon.es", "de": "amazon.de", "it": "amazon.it", "fr": "amazon.fr", "nl": "amazon.nl"}
-NOMBRES = {"es": "Amazon.es 🇪🇸", "de": "Amazon.de 🇩🇪", "it": "Amazon.it 🇮🇹", "fr": "Amazon.fr 🇫🇷",
-           "nl": "Amazon.nl 🇳🇱"}
-IDIOMAS = {"es": "es-ES,es;q=0.9", "de": "de-DE,de;q=0.9", "it": "it-IT,it;q=0.9", "fr": "fr-FR,fr;q=0.9",
-           "nl": "nl-NL,nl;q=0.9"}
+# code: (domain, name, currency symbol, currency code, Accept-Language)
+MARKETS = {
+    "es": ("amazon.es", "Amazon.es 🇪🇸", "€", "EUR", "es-ES,es;q=0.9"),
+    "de": ("amazon.de", "Amazon.de 🇩🇪", "€", "EUR", "de-DE,de;q=0.9"),
+    "it": ("amazon.it", "Amazon.it 🇮🇹", "€", "EUR", "it-IT,it;q=0.9"),
+    "fr": ("amazon.fr", "Amazon.fr 🇫🇷", "€", "EUR", "fr-FR,fr;q=0.9"),
+    "nl": ("amazon.nl", "Amazon.nl 🇳🇱", "€", "EUR", "nl-NL,nl;q=0.9"),
+    "be": ("amazon.com.be", "Amazon.com.be 🇧🇪", "€", "EUR", "fr-BE,fr;q=0.9,nl;q=0.8"),
+    "ie": ("amazon.ie", "Amazon.ie 🇮🇪", "€", "EUR", "en-IE,en;q=0.9"),
+    "pl": ("amazon.pl", "Amazon.pl 🇵🇱", "zł", "PLN", "pl-PL,pl;q=0.9"),
+    "se": ("amazon.se", "Amazon.se 🇸🇪", "kr", "SEK", "sv-SE,sv;q=0.9"),
+    "uk": ("amazon.co.uk", "Amazon.co.uk 🇬🇧", "£", "GBP", "en-GB,en;q=0.9"),
+    "us": ("amazon.com", "Amazon.com 🇺🇸", "$", "USD", "en-US,en;q=0.9"),
+    "ca": ("amazon.ca", "Amazon.ca 🇨🇦", "C$", "CAD", "en-CA,en;q=0.9"),
+    "mx": ("amazon.com.mx", "Amazon.com.mx 🇲🇽", "MX$", "MXN", "es-MX,es;q=0.9"),
+    "br": ("amazon.com.br", "Amazon.com.br 🇧🇷", "R$", "BRL", "pt-BR,pt;q=0.9"),
+    "in": ("amazon.in", "Amazon.in 🇮🇳", "₹", "INR", "en-IN,en;q=0.9"),
+    "au": ("amazon.com.au", "Amazon.com.au 🇦🇺", "A$", "AUD", "en-AU,en;q=0.9"),
+    "jp": ("amazon.co.jp", "Amazon.co.jp 🇯🇵", "¥", "JPY", "ja-JP,ja;q=0.9"),
+}
+DOMAIN_TO_CODE = {v[0]: k for k, v in MARKETS.items()}
+PAISES = {k: v[0] for k, v in MARKETS.items()}
+NOMBRES = {k: v[1] for k, v in MARKETS.items()}
+
 NAVEGADORES = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
 ]
-CAPTCHA = re.compile(r"captcha|api-services-support@amazon|Type the characters|Introduce los caracteres|"
-                     r"Geben Sie die Zeichen|Saisissez les caract|Inserisci i caratteri", re.I)
-# "Precio más bajo de los últimos 30 días": lo calcula Amazon por ley (directiva Ómnibus), no se puede inflar
+CAPTCHA = re.compile(r"/errors/validateCaptcha|captchacharacters|api-services-support@amazon|Type the characters|"
+                     r"Introduce los caracteres|Geben Sie die Zeichen|Saisissez les caract|Inserisci i caratteri|"
+                     r"Robot Check", re.I)
+# Amazon's legally required "lowest price in the last 30 days" (EU Omnibus directive)
 REF_30D = re.compile(r"(?:precio m[aá]s bajo de los [uú]ltimos 30 d[ií]as|niedrigster preis der letzten 30 tage|"
                      r"prezzo pi[uù] basso (?:degli|negli) ultimi 30 giorni|prix le plus bas des 30 derniers jours|"
-                     r"laagste prijs (?:van|in) de (?:afgelopen|laatste) 30 dagen)\s*:?\s*([\d.,]+\s?€)", re.I)
+                     r"laagste prijs (?:van|in) de (?:afgelopen|laatste) 30 dagen|najni[żz]sza cena z (?:ostatnich )?30 dni|"
+                     r"l[äa]gsta pris(?:et)? (?:under|de) (?:de )?(?:senaste )?30 dagarna|lowest price in the last 30 days)"
+                     r"\s*:?\s*([€£$]?\s?\d[\d.,\s]*(?:€|zł|kr)?)", re.I)
 VENDIDO_POR_AMAZON = re.compile(r"vendido por amazon|verkauf durch amazon|verkäufer\s*amazon|vendu par amazon|"
-                                r"venduto da amazon|verkocht door amazon|sold by amazon", re.I)
-SIN_STOCK = ("no disponible", "nicht verfügbar", "derzeit nicht", "indisponible", "non disponibile",
-             "niet beschikbaar", "currently unavailable")
+                                r"venduto da amazon|verkocht door amazon|sprzedawany przez amazon|säljs av amazon|"
+                                r"sold by amazon|vendido pela amazon", re.I)
+SIN_STOCK = ("no disponible", "nicht verfügbar", "derzeit nicht", "indisponible", "non disponibile", "niet beschikbaar",
+             "currently unavailable", "niedostępny", "inte tillgänglig", "não disponível", "在庫切れ")
 
 
 def leer_precio(valor) -> float | None:
-    """'1.299,99 €', '1,299.99', '49,9' -> número."""
+    """'1.299,99 €', '1,299.99', '₹1,299', '1 299 kr', '49,9' -> number."""
     if valor is None:
         return None
     texto = re.sub(r"[^\d,.]", "", str(valor))
@@ -57,6 +80,11 @@ def _t(el) -> str:
     return el.get_text(" ", strip=True) if el else ""
 
 
+def _num(texto: str) -> float | None:
+    m = re.search(r"\d+(?:[.,]\d+)?", texto or "")
+    return float(m.group().replace(",", ".")) if m else None
+
+
 @dataclass
 class Anuncio:
     pais: str
@@ -66,6 +94,9 @@ class Anuncio:
     tachado: float | None
     url: str
     imagen: str | None = None
+    rating: float | None = None
+    reviews: int | None = None
+    coupon: str | None = None
 
 
 @dataclass
@@ -73,16 +104,21 @@ class Ficha:
     pais: str
     asin: str
     precio: float | None
+    nombre: str | None = None
     tachado: float | None = None
     precio_30d: float | None = None
     vendido_por_amazon: bool | None = None
     en_stock: bool | None = None
     variantes: list = field(default_factory=list)
+    imagen: str | None = None
+    rating: float | None = None
+    reviews: int | None = None
+    coupon: str | None = None
 
 
 def busqueda(html: str, pais: str) -> list[Anuncio]:
     soup = BeautifulSoup(html, "html.parser")
-    dom = PAISES[pais]
+    dom = MARKETS[pais][0]
     salida = []
     for el in soup.select('div[data-component-type="s-search-result"][data-asin]'):
         asin = el.get("data-asin")
@@ -92,8 +128,12 @@ def busqueda(html: str, pais: str) -> list[Anuncio]:
         if not asin or not nombre or not precio:
             continue
         img = el.select_one("img.s-image")
+        rating = _num(_t(el.select_one("span.a-icon-alt")))
+        rev_txt = re.sub(r"\D", "", _t(el.select_one('a[href*="customerReviews"] span, span.s-underline-text')))
+        coupon = _t(el.select_one(".s-coupon-unclipped, .s-coupon-clipped")) or None
         salida.append(Anuncio(pais, asin, nombre, precio, tachado, f"https://www.{dom}/dp/{asin}",
-                              img.get("src") if img else None))
+                              img.get("src") if img else None, rating if rating and rating <= 5 else None,
+                              int(rev_txt) if rev_txt else None, coupon))
     return salida
 
 
@@ -103,7 +143,8 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
     for sel in ["#corePriceDisplay_desktop_feature_div span.priceToPay span.a-offscreen",
                 "span.a-price.priceToPay span.a-offscreen",
                 "#corePrice_feature_div span.a-price span.a-offscreen",
-                "#apex_desktop span.a-price span.a-offscreen"]:
+                "#apex_desktop span.a-price span.a-offscreen",
+                "#priceblock_ourprice", "#priceblock_dealprice"]:
         precio = leer_precio(_t(soup.select_one(sel)))
         if precio:
             break
@@ -130,41 +171,83 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
             v = leer_precio(_t(el))
             if v and v not in variantes:
                 variantes.append(v)
-    return Ficha(pais, asin, precio, tachado, leer_precio(m.group(1)) if m else None, por_amazon, stock, variantes)
+    img = soup.select_one("#landingImage, #imgBlkFront")
+    imagen = (img.get("data-old-hires") or img.get("src")) if img else None
+    rating = _num(_t(soup.select_one("#acrPopover span.a-icon-alt, #averageCustomerReviews span.a-icon-alt")))
+    reviews = re.sub(r"\D", "", _t(soup.select_one("#acrCustomerReviewText")))
+    coupon = _t(soup.select_one("#promoPriceBlockMessage_feature_div, .couponLabelText")) or None
+    return Ficha(pais, asin, precio, _t(soup.select_one("#productTitle")) or None, tachado,
+                 leer_precio(m.group(1)) if m else None, por_amazon, stock, variantes,
+                 imagen if imagen and imagen.startswith("http") else None,
+                 rating if rating and rating <= 5 else None, int(reviews) if reviews else None, coupon)
 
 
 class Lector:
-    """Descarga páginas de Amazon con reintentos y cambio de IP si sale el captcha."""
+    """Fetches Amazon pages with retries, IP rotation and automatic fallback to residential proxies."""
 
-    def __init__(self, nueva_ip=None, pausa: float = 2.0):
-        self.nueva_ip = nueva_ip  # función que devuelve una URL de proxy nueva (o None)
+    def __init__(self, nueva_ip=None, nueva_ip_respaldo=None, pausa: float = 2.0):
+        self.nueva_ip = nueva_ip                    # cheap proxy (datacenter): Amazon blocks it less than residential
+        self.nueva_ip_respaldo = nueva_ip_respaldo  # residential, after repeated blocks
         self.pausa = pausa
         self.paginas = 0
         self.bloqueos = 0
+        self.seguidos = 0
+        self.respaldo = False
+
+    def _proxy(self):
+        f = self.nueva_ip_respaldo if (self.respaldo and self.nueva_ip_respaldo) else self.nueva_ip
+        return f() if f else None
 
     def get(self, url: str, pais: str) -> str | None:
-        for intento in range(3):
-            proxy = self.nueva_ip() if self.nueva_ip else None
-            cab = {"User-Agent": random.choice(NAVEGADORES), "Accept-Language": IDIOMAS[pais],
-                   "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+        for intento in range(4):
+            try:
+                proxy = self._proxy()
+            except Exception:
+                proxy = None
+            cab = {"User-Agent": random.choice(NAVEGADORES), "Accept-Language": MARKETS[pais][4],
+                   "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                   "Accept-Encoding": "gzip, deflate", "Upgrade-Insecure-Requests": "1"}
             try:
                 r = requests.get(url, headers=cab, timeout=25,
                                  proxies={"http": proxy, "https": proxy} if proxy else None)
             except requests.RequestException:
                 time.sleep(self.pausa)
                 continue
-            if r.status_code == 200 and not CAPTCHA.search(r.text[:20000]):
+            if r.status_code == 200 and not CAPTCHA.search(r.text[:30000]):
                 self.paginas += 1
+                self.seguidos = 0
                 time.sleep(self.pausa * random.uniform(0.6, 1.4))
                 return r.text
             if r.status_code == 404:
                 return None
             self.bloqueos += 1
+            self.seguidos += 1
+            if self.seguidos >= 3 and self.nueva_ip_respaldo and not self.respaldo:
+                self.respaldo = True
             time.sleep(self.pausa * (intento + 1))
         return None
 
 
 def url_busqueda(pais: str, palabras: str, descuento_min: int, pagina: int = 1) -> str:
-    # rh=p_8 es el filtro oficial de Amazon "descuento mínimo" (de X a 99 %)
-    return (f"https://www.{PAISES[pais]}/s?k={quote_plus(palabras)}&rh=p_8%3A{int(descuento_min)}-99"
+    # rh=p_8 is Amazon's own "minimum discount" filter (X to 99 %)
+    return (f"https://www.{MARKETS[pais][0]}/s?k={quote_plus(palabras)}&rh=p_8%3A{int(descuento_min)}-99"
             + (f"&page={pagina}" if pagina > 1 else ""))
+
+
+def pais_de_url(url: str) -> str | None:
+    host = urlparse(url).netloc.lower()
+    host = host[4:] if host.startswith("www.") else host
+    return DOMAIN_TO_CODE.get(host)
+
+
+def asin_de(texto: str) -> str | None:
+    m = re.search(r"(?:/dp/|/gp/product/|/gp/aw/d/|^)([A-Z0-9]{10})(?:[/?&#]|$)", texto.strip())
+    return m.group(1) if m else None
+
+
+def con_pagina(url: str, pagina: int) -> str:
+    if pagina <= 1:
+        return url
+    if re.search(r"[?&]page=\d+", url):
+        return re.sub(r"([?&])page=\d+", rf"\g<1>page={pagina}", url)
+    return url + ("&" if "?" in url else "?") + f"page={pagina}"
