@@ -1,9 +1,9 @@
 {
   "actorSpecification": 1,
   "name": "wallapop-resale-calculator",
-  "title": "Resale Price Calculator – Wallapop & Vinted (Price, Margin, Arbitrage)",
-  "description": "Real second-hand price of any product on Wallapop and Vinted (Spain, France, Italy, Germany and more): median price, fast-sale price, max buy price for your margin, and where to buy cheap and sell high.",
-  "version": "0.1",
+  "title": "Resale Deal Finder – Wallapop & Vinted (Deal Alerts, Resale Price, Arbitrage)",
+  "description": "Get Telegram alerts when someone lists a product far below market price on Wallapop or Vinted (Spain, France, Italy, Germany…), with real resale profit after shipping. Also appraises any product: median price, max buy price and where to sell highest.",
+  "version": "0.2",
   "input": "./input_schema.json",
   "dockerfile": "../Dockerfile",
   "storages": {
@@ -28,6 +28,30 @@
               "precio_vinted_de",
               "precio_vinted_it",
               "mercados_con_precio"
+            ]
+          },
+          "display": {
+            "component": "table"
+          }
+        },
+        "chollos": {
+          "title": "Chollos / Deals",
+          "transformation": {
+            "fields": [
+              "novedad",
+              "veredicto",
+              "producto",
+              "precio",
+              "mercado",
+              "precio_mercado",
+              "descuento_pct",
+              "beneficio_estimado",
+              "rentabilidad_pct",
+              "revender_en",
+              "favoritos",
+              "estado_articulo",
+              "aviso",
+              "url"
             ]
           },
           "display": {

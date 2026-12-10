@@ -4,10 +4,14 @@ y dice dónde comprar más barato y dónde vender más caro."""
 from . import motor, vinted
 
 MERCADOS = {
-    "wallapop_es": ("Wallapop España", lambda q, px: motor._anuncios(q, "es", proxies=px)),
-    "wallapop_it": ("Wallapop Italia", lambda q, px: motor._anuncios(q, "it", proxies=px)),
-    "wallapop_pt": ("Wallapop Portugal", lambda q, px: motor._anuncios(q, "pt", proxies=px)),
-    **{f"vinted_{p}": (f"Vinted {n}", (lambda p: lambda q, px: vinted.anuncios(q, p, proxies=px))(p))
+    "wallapop_es": ("Wallapop España", lambda q, px, nuevos=False: motor._anuncios(
+        q, "es", proxies=px, orden="newest" if nuevos else "most_relevance")),
+    "wallapop_it": ("Wallapop Italia", lambda q, px, nuevos=False: motor._anuncios(
+        q, "it", proxies=px, orden="newest" if nuevos else "most_relevance")),
+    "wallapop_pt": ("Wallapop Portugal", lambda q, px, nuevos=False: motor._anuncios(
+        q, "pt", proxies=px, orden="newest" if nuevos else "most_relevance")),
+    **{f"vinted_{p}": (f"Vinted {n}", (lambda p: lambda q, px, nuevos=False: vinted.anuncios(
+        q, p, proxies=px, orden="newest_first" if nuevos else "relevance"))(p))
        for p, n in [("es", "España"), ("fr", "Francia"), ("it", "Italia"), ("de", "Alemania"),
                     ("pt", "Portugal"), ("nl", "Países Bajos"), ("be", "Bélgica"), ("at", "Austria")]},
 }

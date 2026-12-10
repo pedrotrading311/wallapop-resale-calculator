@@ -1,8 +1,23 @@
 {
-  "title": "Resale Price Calculator – Wallapop & Vinted",
+  "title": "Resale Deal Finder & Price Calculator – Wallapop & Vinted",
   "type": "object",
   "schemaVersion": 1,
   "properties": {
+    "modo": {
+      "title": "Modo / Mode",
+      "type": "string",
+      "editor": "select",
+      "enum": [
+        "tasar",
+        "vigilar"
+      ],
+      "enumTitles": [
+        "💰 Tasar: precio real y margen de reventa",
+        "🔔 Vigilar: avisarme de chollos nuevos (programar cada 15-60 min)"
+      ],
+      "default": "tasar",
+      "description": "Tasar = cuánto vale y dónde venderlo. Vigilar = busca anuncios recién publicados muy por debajo del precio de mercado y te avisa (solo los nuevos, nunca repite). Appraise vs. Deal alerts."
+    },
     "productos": {
       "title": "Productos",
       "type": "array",
@@ -53,10 +68,53 @@
         "vinted_es"
       ]
     },
-    "margenObjetivo": {
-      "title": "Margen objetivo (%)",
+    "descuentoMinimo": {
+      "title": "🔔 Descuento mínimo bajo mercado (%)",
       "type": "integer",
-      "description": "Beneficio que quieres sacar. Se usa para calcular el precio máximo de compra.",
+      "default": 30,
+      "minimum": 5,
+      "maximum": 90,
+      "description": "Solo modo Vigilar. Cuánto por debajo del precio mediano de su mercado tiene que estar el anuncio."
+    },
+    "beneficioMinimo": {
+      "title": "🔔 Beneficio mínimo (€)",
+      "type": "integer",
+      "default": 20,
+      "minimum": 0,
+      "maximum": 5000,
+      "description": "Solo modo Vigilar. Lo que te queda limpio al revenderlo en el mercado que mejor paga, ya restado el envío."
+    },
+    "envioEstimado": {
+      "title": "🔔 Gastos de envío estimados (€)",
+      "type": "integer",
+      "default": 6,
+      "minimum": 0,
+      "maximum": 200,
+      "description": "Se restan del beneficio. En Vinted el vendedor no paga comisión; en Wallapop el envío lo suele pagar el comprador."
+    },
+    "soloNuevos": {
+      "title": "🔔 Solo artículos nuevos / precintados",
+      "type": "boolean",
+      "default": false,
+      "description": "Descarta los anuncios marcados como usados (cuando el mercado indica el estado)."
+    },
+    "telegramBotToken": {
+      "title": "🔔 Telegram: token de tu bot (opcional)",
+      "type": "string",
+      "isSecret": true,
+      "editor": "textfield",
+      "description": "Para recibir cada chollo en el móvil. Crea un bot gratis con @BotFather y pega aquí su token. Se guarda cifrado."
+    },
+    "telegramChatId": {
+      "title": "🔔 Telegram: tu chat ID (opcional)",
+      "type": "string",
+      "editor": "textfield",
+      "description": "Tu número de chat (escríbele a @userinfobot y te lo da). Abre tu bot y pulsa Start una vez antes."
+    },
+    "margenObjetivo": {
+      "title": "💰 Margen objetivo (%)",
+      "type": "integer",
+      "description": "Solo modo Tasar. Beneficio que quieres sacar; se usa para el precio máximo de compra.",
       "default": 30,
       "minimum": 0,
       "maximum": 500

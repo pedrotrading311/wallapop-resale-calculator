@@ -32,12 +32,13 @@ def _numero(v) -> float | None:
         return None
 
 
-def anuncios(query: str, pais: str = "es", proxies: dict | None = None, timeout: int = 15) -> list[dict]:
+def anuncios(query: str, pais: str = "es", proxies: dict | None = None, timeout: int = 15,
+             orden: str = "relevance") -> list[dict]:
     dominio = DOMINIOS.get(pais, DOMINIOS["es"])
     for intento in range(2):
         s = _sesion(pais, proxies)
         r = s.get(f"https://{dominio}/api/v2/catalog/items",
-                  params={"search_text": query, "per_page": 96, "order": "relevance", "page": 1},
+                  params={"search_text": query, "per_page": 96, "order": orden, "page": 1},
                   headers={"Accept": "application/json, text/plain, */*", "Referer": f"https://{dominio}/"},
                   timeout=timeout)
         if r.status_code == 401 and intento == 0:  # sesión caducada: pedir otra
@@ -49,6 +50,10 @@ def anuncios(query: str, pais: str = "es", proxies: dict | None = None, timeout:
     for it in (r.json().get("items") or []):
         precio = _numero(it.get("price"))
         if precio and precio > 0 and it.get("title"):
-            salida.append({"titulo": str(it["title"]), "precio": precio,
-                           "url": it.get("url") or f"https://{dominio}/items/{it.get('id')}"})
+            salida.append({"id": f"vt-{pais}-{it.get('id')}" if it.get("id") else None,
+                           "titulo": str(it["title"]), "precio": precio,
+                           "url": it.get("url") or f"https://{dominio}/items/{it.get('id')}",
+                           "estado_articulo": it.get("status"),
+                           "favoritos": it.get("favourite_count"),
+                           "reservado": bool(it.get("is_reserved"))})
     return salida

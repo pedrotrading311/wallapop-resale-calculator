@@ -59,14 +59,15 @@ def es_el_producto(producto: str, titulo: str) -> bool:
     return not ((en_titulo & VARIANTES) - set(buscadas))  # sin variantes de otro modelo
 
 
-def _anuncios(query: str, pais: str = "es", timeout: int = 15, proxies: dict | None = None) -> list[dict]:
+def _anuncios(query: str, pais: str = "es", timeout: int = 15, proxies: dict | None = None,
+              orden: str = "most_relevance") -> list[dict]:
     dominio = DOMINIOS.get(pais, DOMINIOS["es"])
     cab = {"User-Agent": random.choice(NAVEGADORES), "Accept": "application/json, text/plain, */*",
            "Accept-Language": f"{pais}-{pais.upper()},{pais};q=0.9", "X-DeviceOS": "0",
            "Origin": f"https://{dominio}", "Referer": f"https://{dominio}/"}
     lat, lon = CENTROS.get(pais, CENTROS["es"])
     r = requests.get("https://api.wallapop.com/api/v3/search",
-                     params={"keywords": query, "source": "search_box", "order_by": "most_relevance",
+                     params={"keywords": query, "source": "search_box", "order_by": orden,
                              "latitude": lat, "longitude": lon, "country_code": pais.upper()},
                      headers=cab, timeout=timeout, proxies=proxies)
     r.raise_for_status()
@@ -90,8 +91,17 @@ def extraer(datos, dominio: str = "es.wallapop.com") -> list[dict]:
                 if ident not in vistos:
                     vistos.add(ident)
                     slug = x.get("web_slug")
-                    salida.append({"titulo": str(titulo), "precio": float(valor),
-                                   "url": f"https://{dominio}/item/{slug}" if slug else None})
+                    flags = x.get("flags") if isinstance(x.get("flags"), dict) else {}
+                    estado = x.get("condition") or x.get("item_condition")
+                    if isinstance(estado, dict):
+                        estado = estado.get("text") or estado.get("value")
+                    salida.append({"id": f"wp-{x.get('id')}" if x.get("id") else None,
+                                   "titulo": str(titulo), "precio": float(valor),
+                                   "url": f"https://{dominio}/item/{slug}" if slug else None,
+                                   "estado_articulo": str(estado) if estado else None,
+                                   "reservado": bool(flags.get("reserved") or flags.get("sold")),
+                                   "envio": bool((x.get("shipping") or {}).get("item_is_shippable"))
+                                   if isinstance(x.get("shipping"), dict) else None})
             for v in x.values():
                 recorrer(v)
         elif isinstance(x, list):
