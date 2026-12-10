@@ -8,8 +8,12 @@ from apify import Actor
 from . import amazon
 from .amazon import MARKETS
 from .analysis import VERDICTS, judge, post_text, telegram_html
+from .categories import category_url
+from .report import build as build_report
+from .resale import resale_value
 
 SEEN_STORE = "amazon-price-errors-seen"
+QUEUE_STORE = "amazon-price-errors-queue"
 HISTORY_STORE = "amazon-price-history"
 FORGET_DAYS = 10
 HISTORY_POINTS = 60
@@ -25,21 +29,40 @@ def _post(url: str, **kw) -> bool:
         return False
 
 
-def deliver(d: dict, cfg: dict) -> None:
-    if cfg["tg_token"] and cfg["tg_chat"]:
-        payload = {"chat_id": cfg["tg_chat"], "parse_mode": "HTML"}
-        if d.get("image"):
-            _post(f"https://api.telegram.org/bot{cfg['tg_token']}/sendPhoto",
-                  json={**payload, "photo": d["image"], "caption": telegram_html(d, cfg["lang"])[:1020]}) or \
-                _post(f"https://api.telegram.org/bot{cfg['tg_token']}/sendMessage",
-                      json={**payload, "text": telegram_html(d, cfg["lang"])})
-        else:
-            _post(f"https://api.telegram.org/bot{cfg['tg_token']}/sendMessage",
-                  json={**payload, "text": telegram_html(d, cfg["lang"])})
+def tg_send(token: str, chat: str, d: dict, lang: str) -> bool:
+    payload = {"chat_id": chat, "parse_mode": "HTML"}
+    if d.get("image") and _post(f"https://api.telegram.org/bot{token}/sendPhoto",
+                                json={**payload, "photo": d["image"], "caption": telegram_html(d, lang)[:1020]}):
+        return True
+    return _post(f"https://api.telegram.org/bot{token}/sendMessage", json={**payload, "text": telegram_html(d, lang)})
+
+
+def deliver_instant(d: dict, cfg: dict) -> None:
+    """VIP chat, Discord and webhooks get every deal immediately."""
+    if cfg["tg_token"] and cfg["vip"]:
+        tg_send(cfg["tg_token"], cfg["vip"], d, cfg["lang"])
     if cfg["discord"]:
         _post(cfg["discord"], json={"content": post_text(d, cfg["lang"])[:1900]})
     if cfg["webhook"]:
         _post(cfg["webhook"], json=d)
+
+
+def in_quiet_hours(ts: float, quiet: tuple | None, tz: str) -> bool:
+    if not quiet:
+        return False
+    try:
+        from zoneinfo import ZoneInfo
+        h = datetime.fromtimestamp(ts, ZoneInfo(tz)).hour
+    except Exception:
+        h = datetime.fromtimestamp(ts, timezone.utc).hour
+    a, b = quiet
+    return a <= h < b if a < b else (h >= a or h < b)
+
+
+def parse_quiet(text: str | None) -> tuple | None:
+    import re
+    m = re.match(r"^\s*(\d{1,2})\s*[-–]\s*(\d{1,2})\s*$", text or "")
+    return (int(m.group(1)) % 24, int(m.group(2)) % 24) if m else None
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -89,13 +112,22 @@ async def main() -> None:
                "tg_chat": str(inp.get("telegramChatId") or "").strip(),
                "discord": (inp.get("discordWebhookUrl") or "").strip(),
                "webhook": (inp.get("webhookUrl") or "").strip(),
-               "lang": inp.get("language", "en")}
+               "lang": inp.get("language", "en"),
+               "vip": str(inp.get("vipTelegramChatId") or "").strip(),
+               "delay": max(0, int(inp.get("publicDelayMinutes") or 0)),
+               "max_posts": max(1, int(inp.get("maxPostsPerRun") or 10)),
+               "quiet": parse_quiet(inp.get("quietHours")),
+               "tz": inp.get("timezone") or "Europe/Madrid"}
+        categories = [c for c in (inp.get("categories") or [])]
+        resale_check = bool(inp.get("resaleCheck", True))
+        max_resale = int(inp.get("maxResaleChecks", 15))
+        shipping = float(inp.get("resaleShippingCost", 6))
 
         if mode == "watch" and not products:
             await Actor.fail(status_message="Watch mode: add at least one ASIN or Amazon product URL in 'Products'.")
             return
-        if mode != "watch" and not (keywords or start_urls):
-            await Actor.fail(status_message="Add at least one keyword or Amazon URL.")
+        if mode != "watch" and not (keywords or start_urls or categories):
+            await Actor.fail(status_message="Add at least one keyword, category or Amazon URL.")
             return
 
         # Proxies: datacenter first (Amazon blocks it LESS than residential), residential as automatic fallback
@@ -122,7 +154,37 @@ async def main() -> None:
         seen: dict = (await seen_store.get_value("seen") or {}) if only_new else {}
         seen = {k: v for k, v in seen.items() if now - v.get("t", 0) < FORGET_DAYS * 86400}
         history: dict = await hist_store.get_value("history") or {}
-        state = {"stop": False, "delivered": 0, "checked": 0}
+        state = {"stop": False, "delivered": 0, "checked": 0, "posted": 0, "resale": 0}
+        q_store = await Actor.open_key_value_store(name=QUEUE_STORE)
+        queue: list = await q_store.get_value("queue") or []
+        judged_all: list[dict] = []
+        delivered_all: list[dict] = []
+
+        async def flush_queue() -> None:
+            """Public channel: post what is due, respecting quiet hours and the per-run limit."""
+            nonlocal queue
+            if not (cfg["tg_token"] and cfg["tg_chat"]):
+                return
+            t = time.time()
+            keep = []
+            for item in sorted(queue, key=lambda x: (-x["deal"].get("dealScore", 0), x["due"])):
+                if item["due"] <= t and not in_quiet_hours(t, cfg["quiet"], cfg["tz"]) \
+                        and state["posted"] < cfg["max_posts"] and t - item["due"] < 12 * 3600:
+                    if tg_send(cfg["tg_token"], cfg["tg_chat"], item["deal"], cfg["lang"]):
+                        state["posted"] += 1
+                        continue
+                if t - item["due"] < 12 * 3600:  # stale deals (12 h+) are dropped
+                    keep.append(item)
+            queue = keep[:300]
+            await q_store.set_value("queue", queue)
+
+        async def route(d: dict) -> None:
+            deliver_instant(d, cfg)
+            if cfg["tg_token"] and cfg["tg_chat"]:
+                queue.append({"due": time.time() + cfg["delay"] * 60, "deal": d})
+                await flush_queue()
+
+        await flush_queue()
 
         async def charge(event: str) -> None:
             r = await Actor.charge(event)
@@ -200,7 +262,7 @@ async def main() -> None:
                 key = f"watch:{cc}:{asin}"
                 before = seen.get(key)
                 if result["alert"] and not (only_new and before and result["price"] >= before["price"] * 0.97):
-                    deliver(result, cfg)
+                    await route(result)
                     seen[key] = {"t": now, "price": result["price"]}
             await hist_store.set_value("history", dict(list(history.items())[-HISTORY_ITEMS:]))
             await seen_store.set_value("seen", seen)
@@ -212,6 +274,11 @@ async def main() -> None:
         # ============================================================ DISCOVER MODE (find deals)
         searches = [(cc, amazon.url_busqueda(cc, kw, min_disc, 1), kw) for kw in keywords for cc in countries]
         searches += [(amazon.pais_de_url(u), u, u) for u in start_urls]
+        for cat in categories:
+            for cc in countries:
+                u = category_url(cc, MARKETS[cc][0], cat, min_disc)
+                if u:
+                    searches.append((cc, u, f"[{cat}]"))
         candidates: dict[tuple, amazon.Anuncio] = {}
         await Actor.set_status_message(f"Scanning {len(searches)} searches…")
         for cc, url, label in searches:
@@ -245,7 +312,12 @@ async def main() -> None:
             await Actor.set_status_message(msg)
             return
 
-        ordered = sorted(candidates.values(), key=lambda a: a.precio / a.tachado)
+        best_by_asin: dict = {}
+        for a in candidates.values():  # same product discounted in several countries: keep the deepest discount
+            k = (a.asin, MARKETS[a.pais][3])
+            if k not in best_by_asin or a.precio / a.tachado < best_by_asin[k].precio / best_by_asin[k].tachado:
+                best_by_asin[k] = a
+        ordered = sorted(best_by_asin.values(), key=lambda a: a.precio / a.tachado)
         await Actor.set_status_message(f"Verifying {min(len(ordered), max_verify)} of {len(ordered)} candidates…")
         for i, a in enumerate(ordered):
             if state["stop"]:
@@ -257,6 +329,8 @@ async def main() -> None:
             if do_verify:
                 await charge("deal-checked")
             result = judge(offer, min_real)
+            if do_verify:
+                judged_all.append(result)
             if result["verdict"] not in show or result.get("inStock") is False:
                 continue
             if only_amazon and result.get("soldByAmazon") is False:
@@ -267,18 +341,35 @@ async def main() -> None:
                 if before and result["price"] >= before["price"] * 0.97:
                     continue
                 seen[key] = {"t": now, "price": result["price"]}
+            if resale_check and result["verdict"] in ("PRICE_ERROR", "REAL_DEAL") and state["resale"] < max_resale:
+                rv = await asyncio.to_thread(resale_value, result["title"], a.pais, result["price"], shipping)
+                state["resale"] += 1
+                if rv:
+                    result.update(rv)
             finalize(result)
+            delivered_all.append(result)
             event = "price-error-found" if result["verdict"] == "PRICE_ERROR" else "deal-found"
             await Actor.push_data(result, charged_event_name=event)
             state["delivered"] += 1
-            deliver(result, cfg)
+            await route(result)
             Actor.log.info("%s · %s · %s (real %s %%) → %s", MARKETS[a.pais][1], a.asin, result["price"],
                            result.get("realDiscountPct"), result["verdict"])
 
         await hist_store.set_value("history", dict(list(history.items())[-HISTORY_ITEMS:]))
         if only_new:
             await seen_store.set_value("seen", seen)
-        summary = {"mode": "discover", "searches": len(searches), "pagesRead": reader.paginas,
+        await flush_queue()
+        report_url = None
+        try:
+            await Actor.set_value("REPORT", build_report(judged_all, delivered_all), content_type="text/html")
+            kv = await Actor.open_key_value_store()
+            report_url = f"https://api.apify.com/v2/key-value-stores/{kv.id}/records/REPORT"
+            Actor.log.info("📊 Visual report: %s", report_url)
+        except Exception as e:
+            Actor.log.warning("Report not saved: %s", e)
+        summary = {"reportUrl": report_url, "postedToChannel": state["posted"], "queuedForChannel": len(queue),
+                   "fakeDiscountsFound": sum(1 for d in judged_all if d["verdict"] == "INFLATED_LIST_PRICE"),
+                   "verified": len(judged_all), "mode": "discover", "searches": len(searches), "pagesRead": reader.paginas,
                    "blocks": reader.bloqueos, "usedResidentialFallback": reader.respaldo,
                    "candidates": len(candidates), "delivered": state["delivered"]}
         await Actor.set_value("OUTPUT", summary)

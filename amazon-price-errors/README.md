@@ -27,7 +27,18 @@ Many "-60 %" deals on Amazon are not deals: the crossed-out price was inflated. 
 | **Telegram** (chat or channel, with photo), **Discord**, **webhooks** (Make, Zapier, n8n, Slack) | ✅ | rarely |
 | **Affiliate tags** per marketplace + **ready-to-post text** in 6 languages | ✅ | ❌ |
 | Coupons, rating, reviews, seller, stock | ✅ | partial |
+| **Resale profit on Wallapop & Vinted** | ✅ | ❌ |
+| **Autopilot categories**, VIP + delayed public channel, quiet hours | ✅ | ❌ |
+| **Visual report** (best deals + % of fake discounts) | ✅ | ❌ |
 | Smart proxies with automatic residential fallback, blocked runs reported honestly | ✅ | varies |
+
+## 🆕 What makes it indispensable
+
+- **🤖 Autopilot categories** — no keywords needed: pick Electronics, Video games, Toys & LEGO, Home, Tools, Sports, Beauty, Computers, Baby or Fashion and it scans those departments on every marketplace.
+- **💰 Resale profit (EU)** — for every price error and real deal it checks what the item resells for on **Wallapop and Vinted** and gives your **flip profit after shipping** (`resaleValue`, `resaleMarket`, `flipProfit`, `flipRoiPct`).
+- **👑 VIP + public channel automation** — every deal goes **instantly** to your VIP chat/channel; your public channel gets it **X minutes later**, best deals first, with a **max posts per run** and **quiet hours**. Run a paid deals channel on autopilot.
+- **📊 Visual report** every run — a shareable web page with the best deals as cards and **how many "discounts" were fake** (great content for your audience). Link in the run's OUTPUT (`reportUrl`).
+- **No duplicates across countries** — the same product discounted in several marketplaces is reported once, at its deepest discount.
 
 ## 🔍 Mode 1 — Discover deals
 

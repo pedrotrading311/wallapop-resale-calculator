@@ -29,6 +29,39 @@
         "LEGO"
       ]
     },
+    "categories": {
+      "title": "🤖 Autopilot categories (no keywords needed)",
+      "type": "array",
+      "editor": "select",
+      "description": "Scan whole Amazon departments for big discounts on every selected marketplace.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "electronics",
+          "videogames",
+          "toys",
+          "home",
+          "tools",
+          "sports",
+          "beauty",
+          "computers",
+          "baby",
+          "fashion"
+        ],
+        "enumTitles": [
+          "📱 Electronics",
+          "🎮 Video games",
+          "🧸 Toys & LEGO",
+          "🏠 Home & kitchen",
+          "🔧 Tools & DIY",
+          "⚽ Sports",
+          "💄 Beauty",
+          "💻 Computers",
+          "👶 Baby",
+          "👟 Fashion"
+        ]
+      }
+    },
     "startUrls": {
       "title": "🔗 Amazon URLs (optional)",
       "type": "array",
@@ -177,6 +210,26 @@
       "default": false,
       "description": "Skip third-party sellers (their price errors are cancelled more often)."
     },
+    "resaleCheck": {
+      "title": "💰 Resale profit (Wallapop & Vinted)",
+      "type": "boolean",
+      "default": true,
+      "description": "EU marketplaces: for every price error and real deal, estimate what it resells for on Wallapop/Vinted and your flip profit after shipping."
+    },
+    "resaleShippingCost": {
+      "title": "Resale shipping cost",
+      "type": "integer",
+      "default": 6,
+      "minimum": 0,
+      "description": "Subtracted from the flip profit."
+    },
+    "maxResaleChecks": {
+      "title": "Max resale checks per run",
+      "type": "integer",
+      "default": 15,
+      "minimum": 0,
+      "maximum": 100
+    },
     "onlyNewDeals": {
       "title": "🔔 Only new deals (for scheduled runs)",
       "type": "boolean",
@@ -192,10 +245,46 @@
       "description": "Free alerts on your phone or auto-posting to your Telegram channel. Create a bot with @BotFather and paste its token (stored encrypted)."
     },
     "telegramChatId": {
-      "title": "Telegram chat or channel",
+      "title": "Telegram chat or PUBLIC channel",
       "type": "string",
       "editor": "textfield",
-      "description": "Your chat ID (ask @userinfobot) or your channel '@name' (add the bot as channel admin). Deals arrive with photo, verdict, evidence and link."
+      "description": "Your chat ID (ask @userinfobot) or your channel '@name' (add the bot as channel admin). Deals arrive with photo, verdict, evidence and link. Respects the delay, limit and quiet hours below."
+    },
+    "vipTelegramChatId": {
+      "title": "👑 Telegram VIP chat or channel (optional)",
+      "type": "string",
+      "editor": "textfield",
+      "description": "Gets EVERY deal instantly — perfect for a paid VIP channel. The public channel above gets them later (delay below)."
+    },
+    "publicDelayMinutes": {
+      "title": "Public channel delay (minutes)",
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 720,
+      "description": "Give your VIP members a head start. Queued deals are posted on the next runs once the delay has passed (schedule the Actor)."
+    },
+    "maxPostsPerRun": {
+      "title": "Max public posts per run",
+      "type": "integer",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Best deals first; the rest wait for the next run. Avoids flooding your channel."
+    },
+    "quietHours": {
+      "title": "Quiet hours for the public channel (optional)",
+      "type": "string",
+      "editor": "textfield",
+      "description": "e.g. '1-8' = no public posts from 01:00 to 08:00. Deals wait in the queue.",
+      "prefill": ""
+    },
+    "timezone": {
+      "title": "Time zone",
+      "type": "string",
+      "editor": "textfield",
+      "default": "Europe/Madrid",
+      "description": "For quiet hours, e.g. Europe/Madrid, America/New_York, Asia/Kolkata."
     },
     "discordWebhookUrl": {
       "title": "Discord webhook URL",
