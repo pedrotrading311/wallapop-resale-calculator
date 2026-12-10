@@ -1,66 +1,124 @@
-# Amazon EU Price Error & Fake Discount Finder 🇪🇸 🇩🇪 🇮🇹 🇫🇷 🇳🇱
+# Amazon Price Error & Fake Discount Finder — 17 countries, alerts, affiliate-ready
 
-**Find Amazon price errors and real deals across Amazon.es, .de, .it, .fr and .nl — and expose the fake ones.**
+**Find Amazon price errors and verified real deals on 17 marketplaces — and expose the fake ones before you buy or post them.**
 
-Half of the "-60 %" deals on Amazon are not deals at all: the crossed-out price was inflated. This Actor checks **every** deal against references the seller cannot fake, and tells you in plain words what it is:
+🇪🇸 🇩🇪 🇮🇹 🇫🇷 🇳🇱 🇧🇪 🇮🇪 🇵🇱 🇸🇪 🇬🇧 🇺🇸 🇨🇦 🇲🇽 🇧🇷 🇮🇳 🇦🇺 🇯🇵
 
-| Verdict | What it means |
+Many "-60 %" deals on Amazon are not deals: the crossed-out price was inflated. This Actor checks **every** deal against references a seller cannot fake and gives a clear verdict, a deal score and the evidence:
+
+| Verdict | Meaning |
 |---|---|
-| 🚨 `PRICE_ERROR` | 60 %+ below the item's real price, a decimal shift (49,90 € instead of 499 €) or a broken variant (one size at a fraction of the others). Buy fast. |
-| ✅ `REAL_DEAL` | Genuinely below what the item costs (your threshold, default 30 %). |
-| 🤡 `INFLATED_LIST_PRICE` | Crossed-out price says -50 %, real discount is under 15 %. A fake discount. |
+| 🚨 `PRICE_ERROR` | 60 %+ below the item's real price, a **decimal shift** (49,90 € instead of 499 €) or a **broken variant** (one size at a fraction of the others). Buy fast. |
+| ✅ `REAL_DEAL` | Genuinely below what the item really costs (your threshold, default 30 %). |
+| 🤡 `INFLATED_LIST_PRICE` | The crossed-out price says -50 %, the real discount is under 15 %. **A fake discount.** |
 | ➖ `SMALL_REAL_DISCOUNT` | Real, but small. |
-| ❔ `UNVERIFIED` | No independent reference found. |
+| ❔ `UNVERIFIED` | No independent reference was available. |
 
-## How it verifies a deal
+## ✨ Why this Actor
 
-1. **Amazon's own 30-day lowest price** — required by EU law (Omnibus directive) and shown on the product page.
-2. **The same item (same ASIN) on the other Amazon EU marketplaces** you select.
-3. **Sibling variants** of the listing (sizes, colours) — the classic "bed at 18,99 € while the other sizes cost 211,99 €" error.
+| | This Actor | Typical Amazon scrapers & price trackers |
+|---|---|---|
+| Finds deals by keyword or any Amazon URL (no ASIN list needed) | ✅ | ❌ most need ASINs |
+| **Verifies the discount** (30-day low + same item in other countries + variants + own history) | ✅ | ❌ trust the crossed-out price |
+| Detects **price errors** (decimal shift, broken variant, -60 %+) | ✅ | ❌ |
+| **17 marketplaces** in one run, cheapest-country arbitrage | ✅ | usually 1 |
+| **Watchlist** with target price + new-low alerts | ✅ | some |
+| Built-in **price history** (grows with each scheduled run, no Keepa needed) | ✅ | rarely |
+| **Telegram** (chat or channel, with photo), **Discord**, **webhooks** (Make, Zapier, n8n, Slack) | ✅ | rarely |
+| **Affiliate tags** per marketplace + **ready-to-post text** in 6 languages | ✅ | ❌ |
+| Coupons, rating, reviews, seller, stock | ✅ | partial |
+| Smart proxies with automatic residential fallback, blocked runs reported honestly | ✅ | varies |
 
-The crossed-out list price is shown, but never trusted on its own.
+## 🔍 Mode 1 — Discover deals
 
-## What you get per deal
+Add keywords (`Dyson`, `LEGO`, `PS5`, `Makita`, `robot vacuum`…) or any Amazon search/category/deals URL, choose marketplaces and run. Amazon's own minimum-discount filter finds candidates; every candidate is then verified:
 
-`verdict`, `verdictText`, `title`, `price`, `listPrice`, `listDiscountPct`, **`realDiscountPct`**, `referencePrice`, `lowest30d`, `otherCountries` (price per marketplace), **`cheapestCountry` / `cheapestPrice`**, `arbitrage` ("Cheaper in Amazon.de: 170 €" — EU, no customs), `signals` (why), `soldByAmazon`, `inStock`, `image`, `url`, `asin`, `checkedAt`.
+1. **Amazon's 30-day lowest price** — legally required in the EU (Omnibus directive).
+2. **The same ASIN on other marketplaces of the same currency** — euro deals are always cross-checked on at least 3 EU Amazons.
+3. **Sibling variants** — sizes/colours of the same listing.
+4. **Price history** — this Actor's own record of the item across your runs.
 
-## Use cases
+## 👀 Mode 2 — Watch your products
 
-- **Deal hunters & deal channels** (Telegram, Instagram, WhatsApp): publish only verified deals — never get called out for a fake discount.
-- **Resellers / Amazon flippers**: catch price errors and buy in the cheapest EU country.
-- **Price-comparison sites & journalists**: measure how many "discounts" are inflated.
-- **AI agents**: one call answers "is this Amazon deal real?" with a clear verdict and the evidence.
+Paste ASINs or product URLs with an optional target price:
 
-## How to use
+```
+B0CHX3QBCH | 249
+https://www.amazon.de/dp/B0D1XD1ZV3 | 899
+```
 
-1. Add **keywords** (brands, products or categories): `Dyson`, `LEGO Star Wars`, `PS5`, `Makita`, `robot aspirador`…
-2. Pick **marketplaces** (default ES, DE, IT).
-3. Run. You get only 🚨 and ✅ by default (change it in *Show*).
+Every run returns the current price, verdict, history and `alert: true` when the price hits your target, sets a new low or becomes a price error.
 
-### 🔔 Turn it into an alert bot
+## 🔔 Turn it into a 24/7 deal bot
 
-- Turn on **Only new deals**, save the input as a **Task** and add a **Schedule** (e.g. every 30 min).
-- Optional **Telegram**: talk to @BotFather → `/newbot` → paste the token; ask @userinfobot for your chat ID; open your bot and press Start. Each new deal lands on your phone with the verdict, the evidence and the link.
+1. Turn on **Only new deals** (it remembers for 10 days and re-alerts only on further drops).
+2. Add Telegram, Discord or a webhook.
+3. Save as a **Task** and add a **Schedule** (e.g. every 30 minutes).
 
-## Pricing
+**Telegram in 1 minute:** @BotFather → `/newbot` → paste the token. For alerts to you, ask @userinfobot for your chat ID. **For your channel**, add the bot as admin and use `@yourchannel`. Deals arrive with photo, verdict, evidence and link.
 
-Pay per event, proxies included:
+## 💰 For deal channels & affiliates
 
-- `search-page` — each Amazon results page scanned.
-- `deal-checked` — each candidate verified (its product page + the same item on your other marketplaces).
-- `deal-found` — each verified ✅ / ➖ / 🤡 / ❔ result delivered.
-- `price-error-found` — each 🚨 likely price error delivered.
+Add your Amazon Associates tags, e.g. `{"es": "mytag-21", "de": "mytag0b-21", "us": "mytag-20"}`. Every link, alert and the **`postText`** field (ready to paste on Telegram, WhatsApp, X, Facebook or Instagram stories) carries your tag. Choose the language: English, Español, Italiano, Deutsch, Français, Português. **Never post a fake discount again** — your audience will notice the difference.
 
-Results you filtered out are never charged. Set a maximum cost per run and the Actor stops cleanly when it is reached.
+## 📦 Output (main fields)
 
-## Good to know
+`verdict`, `verdictText`, `dealScore` (0–100), `title`, `price`, `currency`, `listPrice`, `listDiscountPct`, **`realDiscountPct`**, `referencePrice`, `lowest30d`, `otherCountries`, `cheapestMarketplace`, `cheapestPrice`, `arbitrage`, `history` (points, median, min, max), `signals` (the evidence, in words), `coupon`, `rating`, `reviews`, `soldByAmazon`, `inStock`, `image`, `url`, **`affiliateUrl`**, **`postText`**, `asin`, `marketplace`, `checkedAt`. Watch mode adds `targetPrice`, `targetReached`, `alert`.
 
-- Amazon blocks datacenter IPs; the default residential proxy is included in the price.
-- Price errors are often cancelled by Amazon. The Actor tells you how likely it is a real error; buying is your decision.
-- Unofficial tool, not affiliated with Amazon. It reads public product pages only (no login).
+Example:
+
+```json
+{
+  "verdict": "PRICE_ERROR",
+  "dealScore": 95,
+  "title": "Dyson V15 Detect Absolute",
+  "price": 199,
+  "currency": "EUR",
+  "listPrice": 599,
+  "realDiscountPct": 63.7,
+  "lowest30d": 560,
+  "otherCountries": {"de": 540, "fr": 545, "it": 550},
+  "signals": ["Amazon's 30-day lowest price: 560,00 €", "Same item elsewhere: Amazon.de 🇩🇪 540,00 €, …"],
+  "coupon": "Save €10 with coupon",
+  "marketplace": "Amazon.es 🇪🇸",
+  "affiliateUrl": "https://www.amazon.es/dp/B0XXXXXXXX?tag=mytag-21"
+}
+```
+
+## 💵 Pricing — pay only for what you use
+
+| Event | When |
+|---|---|
+| `search-page` | Each Amazon results page scanned |
+| `deal-checked` | Each candidate verified (its page + the same item on other marketplaces) |
+| `deal-found` | Each ✅ / ➖ / 🤡 / ❔ result delivered |
+| `price-error-found` | Each 🚨 likely price error delivered |
+| `product-checked` | Each watchlist product checked (Watch mode) |
+
+Proxies are included. Filtered-out results are never charged. Set a **maximum cost per run** and the Actor stops cleanly when it is reached. Try it with the free Apify credit.
+
+## ❓ FAQ
+
+**Will Amazon honour a price error?** Sometimes. Price errors are often cancelled; the Actor tells you how likely it is a real error — buying is your decision. Items sold by Amazon are safer (`Only sold by Amazon`).
+
+**Why "fake discount"?** The crossed-out price is set by the seller. If Amazon's own 30-day low and the same item in other countries cost about the same as the "deal", the discount is fake.
+
+**Do I need Keepa or an Amazon API key?** No. Reference prices come from Amazon pages, and the Actor builds its own price history across your runs.
+
+**Can AI agents use it?** Yes — via the Apify API or MCP server. One call answers "is this Amazon deal real?" with a verdict and evidence.
+
+**What if Amazon blocks a request?** The Actor rotates IPs, retries and falls back to residential proxies automatically. Blocked products are reported clearly and not charged as results.
+
+**Is it legal?** It reads public product pages, without login, like a normal visitor. Unofficial tool, not affiliated with Amazon.
 
 ---
 
-## 🇪🇸 En español
+**🇪🇸 Español** — Encuentra **errores de precio y chollos reales en 17 Amazon del mundo** y destapa los **descuentos falsos**: cada oferta se verifica con el precio más bajo de 30 días, el mismo producto en otros países, las otras tallas y el historial propio. Modo vigilancia con precio objetivo, alertas por Telegram (también a tu canal), Discord y webhooks, **etiquetas de afiliado** y **texto listo para publicar** en español.
 
-**Buscador de errores de precio y descuentos falsos en Amazon España, Alemania, Italia, Francia y Países Bajos.** Cada oferta se comprueba con el **precio más bajo de 30 días que muestra Amazon por ley**, con **el mismo producto en los otros Amazon de Europa** y con **las otras tallas o colores** del anuncio. Resultado claro: 🚨 posible error de precio, ✅ chollo real, 🤡 descuento inflado. Además te dice **en qué país de la UE es más barato** (sin aduanas) y puede **avisarte por Telegram** de cada chollo nuevo si lo programas cada 30 minutos.
+**🇮🇹 Italiano** — Trova **errori di prezzo e offerte reali su 17 Amazon** e smaschera gli **sconti falsi** (prezzo minimo 30 giorni, stesso prodotto in altri paesi, varianti, storico). Avvisi Telegram/Discord, tag affiliato, testo pronto da pubblicare in italiano.
+
+**🇩🇪 Deutsch** — Findet **Preisfehler und echte Angebote auf 17 Amazon-Marktplätzen** und entlarvt **Fake-Rabatte** (30-Tage-Tiefstpreis, gleicher Artikel in anderen Ländern, Varianten, Preisverlauf). Telegram/Discord-Alarme, Affiliate-Tags, fertige Posts auf Deutsch.
+
+**🇫🇷 Français** — Trouve les **erreurs de prix et les vrais bons plans sur 17 Amazon** et démasque les **fausses promos** (prix le plus bas 30 jours, même produit dans d'autres pays, variantes, historique). Alertes Telegram/Discord, tags d'affiliation, textes prêts à publier en français.
+
+**🇧🇷 Português** — Encontra **erros de preço e ofertas reais em 17 Amazons** e expõe **descontos falsos**. Alertas no Telegram/Discord, tags de afiliado e texto pronto para postar em português.
