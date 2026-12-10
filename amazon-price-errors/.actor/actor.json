@@ -1,0 +1,52 @@
+{
+  "actorSpecification": 1,
+  "name": "amazon-price-error-finder",
+  "title": "Amazon EU Price Error & Fake Discount Finder (ES, DE, IT, FR, NL)",
+  "description": "Find Amazon price errors and REAL deals across 5 EU marketplaces. Every deal is verified against Amazon's 30-day lowest price and the same item in other countries, so fake 'crossed-out' discounts are exposed. Telegram alerts, cheapest-country arbitrage.",
+  "version": "0.1",
+  "input": "./input_schema.json",
+  "dockerfile": "../Dockerfile",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "views": {
+        "overview": {
+          "title": "Deals",
+          "transformation": {
+            "fields": [
+              "image",
+              "verdictText",
+              "title",
+              "price",
+              "listPrice",
+              "realDiscountPct",
+              "referencePrice",
+              "lowest30d",
+              "marketplace",
+              "cheapestCountry",
+              "cheapestPrice",
+              "arbitrage",
+              "soldByAmazon",
+              "signals",
+              "url"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "url": {
+                "format": "link"
+              },
+              "price": {
+                "format": "number"
+              },
+              "image": {
+                "format": "image"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,170 @@
+{
+  "title": "Amazon EU Price Error & Fake Discount Finder",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "keywords": {
+      "title": "Keywords",
+      "type": "array",
+      "editor": "stringList",
+      "description": "What to hunt. One per line: brand, product or category (e.g. 'Dyson', 'LEGO Star Wars', 'PS5', 'Makita'). Up to 30.",
+      "prefill": [
+        "Dyson",
+        "LEGO Star Wars",
+        "Makita"
+      ]
+    },
+    "countries": {
+      "title": "Amazon marketplaces",
+      "type": "array",
+      "editor": "select",
+      "description": "Where to search. The same item is also checked on the other selected marketplaces to verify the real price and find the cheapest country.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "es",
+          "de",
+          "it",
+          "fr",
+          "nl"
+        ],
+        "enumTitles": [
+          "🇪🇸 Amazon.es",
+          "🇩🇪 Amazon.de",
+          "🇮🇹 Amazon.it",
+          "🇫🇷 Amazon.fr",
+          "🇳🇱 Amazon.nl"
+        ]
+      },
+      "default": [
+        "es",
+        "de",
+        "it"
+      ]
+    },
+    "minDiscount": {
+      "title": "Minimum crossed-out discount (%)",
+      "type": "integer",
+      "default": 50,
+      "minimum": 10,
+      "maximum": 90,
+      "description": "Uses Amazon's own discount filter to find candidates. 50 = only items shown at -50 % or more."
+    },
+    "minRealDiscount": {
+      "title": "Minimum REAL discount (%)",
+      "type": "integer",
+      "default": 30,
+      "minimum": 5,
+      "maximum": 90,
+      "description": "After verification: how far below the item's real price (30-day low + other countries) it must be to count as a real deal. 60 %+ is flagged as a likely price error."
+    },
+    "show": {
+      "title": "Show",
+      "type": "array",
+      "editor": "select",
+      "description": "Which verdicts to return (and pay for).",
+      "items": {
+        "type": "string",
+        "enum": [
+          "PRICE_ERROR",
+          "REAL_DEAL",
+          "SMALL_REAL_DISCOUNT",
+          "INFLATED_LIST_PRICE",
+          "UNVERIFIED"
+        ],
+        "enumTitles": [
+          "🚨 Likely price errors",
+          "✅ Real deals",
+          "➖ Small real discounts",
+          "🤡 Fake discounts (inflated list price)",
+          "❔ Unverified"
+        ]
+      },
+      "default": [
+        "PRICE_ERROR",
+        "REAL_DEAL"
+      ]
+    },
+    "minPrice": {
+      "title": "Minimum price (€)",
+      "type": "integer",
+      "default": 20,
+      "minimum": 0,
+      "description": "Skip cheap items."
+    },
+    "onlySoldByAmazon": {
+      "title": "Only sold by Amazon",
+      "type": "boolean",
+      "default": false,
+      "description": "Skip third-party sellers (safer: orders are rarely cancelled without reason)."
+    },
+    "onlyNewDeals": {
+      "title": "🔔 Only new deals (for scheduled runs)",
+      "type": "boolean",
+      "default": false,
+      "description": "Remembers what you already got for 10 days and only returns new deals or further price drops. Turn on when you schedule the Actor."
+    },
+    "telegramBotToken": {
+      "title": "🔔 Telegram bot token (optional)",
+      "type": "string",
+      "editor": "textfield",
+      "isSecret": true,
+      "description": "Get each deal on your phone. Create a free bot with @BotFather and paste its token. Stored encrypted."
+    },
+    "telegramChatId": {
+      "title": "🔔 Telegram chat ID (optional)",
+      "type": "string",
+      "editor": "textfield",
+      "description": "Your chat ID (ask @userinfobot). Open your bot and press Start once."
+    },
+    "verifyDeals": {
+      "title": "Verify every deal",
+      "type": "boolean",
+      "default": true,
+      "description": "Opens each candidate on its marketplace (30-day low, seller, stock, variants) and on the other marketplaces. Turn off only for a quick raw scan."
+    },
+    "maxDealsToVerify": {
+      "title": "Max deals to verify per run",
+      "type": "integer",
+      "default": 25,
+      "minimum": 1,
+      "maximum": 200,
+      "description": "Biggest discounts first."
+    },
+    "maxPagesPerSearch": {
+      "title": "Result pages per keyword and country",
+      "type": "integer",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 5
+    },
+    "delaySeconds": {
+      "title": "Delay between requests (s)",
+      "type": "integer",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 20
+    },
+    "proxy": {
+      "title": "Proxy",
+      "type": "object",
+      "editor": "proxy",
+      "description": "Amazon blocks datacenter IPs: residential proxy is recommended and included in the price.",
+      "default": {
+        "useApifyProxy": true,
+        "apifyProxyGroups": [
+          "RESIDENTIAL"
+        ]
+      },
+      "prefill": {
+        "useApifyProxy": true,
+        "apifyProxyGroups": [
+          "RESIDENTIAL"
+        ]
+      }
+    }
+  },
+  "required": [
+    "keywords"
+  ]
+}
