@@ -47,6 +47,7 @@ The crossed-out list price is shown, but never trusted on its own.
 Pay per event, proxies included:
 
 - `search-page` — each Amazon results page scanned.
+- `deal-checked` — each candidate verified (its product page + the same item on your other marketplaces).
 - `deal-found` — each verified ✅ / ➖ / 🤡 / ❔ result delivered.
 - `price-error-found` — each 🚨 likely price error delivered.
 

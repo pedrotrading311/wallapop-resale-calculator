@@ -113,6 +113,8 @@ async def main() -> None:
                         f2 = amazon.ficha(h, cc, a.asin)
                         if f2.precio and f2.en_stock is not False:
                             offer["otherCountries"][cc] = f2.precio
+                r = await Actor.charge("deal-checked")  # verificar gasta proxy: se cobra aunque luego se descarte
+                stop = bool(r and r.event_charge_limit_reached)
             result = judge(offer, min_real)
             result.pop("variants", None)
             if result["verdict"] not in show:
