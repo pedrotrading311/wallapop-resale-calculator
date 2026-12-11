@@ -387,7 +387,7 @@
       "title": "Automatic residential fallback",
       "type": "boolean",
       "default": true,
-      "description": "If Amazon blocks the default proxy 3 times in a row, switch to residential proxies for the rest of the run (included in the price)."
+      "description": "If you choose your own proxies and Amazon blocks them or shows the page as if you were abroad, switch to local residential IPs automatically."
     },
     "proxy": {
       "title": "Proxy",
@@ -399,7 +399,7 @@
       "prefill": {
         "useApifyProxy": true
       },
-      "description": "Default Apify proxy works best for Amazon; residential is used automatically as fallback."
+      "description": "Default: each Amazon is visited from a residential IP in its own country (local prices, local delivery, EU 30-day reference). Proxy costs are included. Pick your own proxy group only if you know what you are doing."
     }
   }
 }

@@ -177,25 +177,54 @@ async def main() -> None:
             await Actor.fail(status_message="Add at least one keyword, category or Amazon URL.")
             return
 
-        # Proxies: datacenter first (Amazon blocks it LESS than residential), residential as automatic fallback
+        # Proxies: every marketplace is visited from an IP in ITS OWN country, so Amazon shows local prices,
+        # local delivery and the EU 30-day reference (from abroad it adds import fees and hides them).
         loop = asyncio.get_running_loop()
         proxy_input = inp.get("proxy") or {"useApifyProxy": True}
-        main_cfg = backup_cfg = None
+        country_code = {"uk": "GB"}
+        needed = set(countries) | set(EUR_HELPERS) | {c for cc in countries for c in RELATED.get(cc, [])}
+        main_cfgs: dict = {}
+        local_cfgs: dict = {}
+        custom = bool(proxy_input.get("proxyUrls"))
         try:
-            if proxy_input.get("useApifyProxy") or proxy_input.get("proxyUrls"):
-                main_cfg = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
-            if inp.get("residentialFallback", True) and proxy_input.get("useApifyProxy", True) and \
-                    "RESIDENTIAL" not in (proxy_input.get("apifyProxyGroups") or []):
-                backup_cfg = await Actor.create_proxy_configuration(groups=["RESIDENTIAL"])
+            if custom or (proxy_input.get("useApifyProxy") and proxy_input.get("apifyProxyGroups")):
+                shared = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
+                main_cfgs = {c: shared for c in needed}
+            elif proxy_input.get("useApifyProxy", True):
+                for c in needed:  # default: local residential IPs (most reliable for Amazon)
+                    try:
+                        local_cfgs[c] = await Actor.create_proxy_configuration(
+                            groups=["RESIDENTIAL"], country_code=country_code.get(c, c.upper()))
+                    except Exception as e:
+                        Actor.log.warning("No local proxy for %s (%s)", c, e)
+                main_cfgs = dict(local_cfgs)
+                if not main_cfgs:
+                    shared = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
+                    main_cfgs = {c: shared for c in needed}
         except Exception as e:
             Actor.log.warning("Proxy setup: %s", e)
+        if custom or proxy_input.get("apifyProxyGroups"):
+            for c in needed:  # user chose its own proxies: local residential only as fallback
+                try:
+                    local_cfgs[c] = await Actor.create_proxy_configuration(
+                        groups=["RESIDENTIAL"], country_code=country_code.get(c, c.upper()))
+                except Exception:
+                    pass
 
-        def ip_from(c):
-            return (lambda: asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30)) if c else None
+        def ip_from(cfgs: dict):
+            if not cfgs:
+                return None
 
+            def f(pais):
+                c = cfgs.get(pais) or next(iter(cfgs.values()))
+                return asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30)
+            return f
+
+        backup = local_cfgs if (inp.get("residentialFallback", True) and local_cfgs is not main_cfgs) else {}
         fx = await asyncio.to_thread(FX)
         Actor.log.info("Exchange rates: %s", fx.source)
-        reader = amazon.Lector(ip_from(main_cfg), ip_from(backup_cfg), pausa=float(inp.get("delaySeconds", 1)))
+        reader = amazon.Lector(ip_from(main_cfgs), ip_from(backup) if backup else None,
+                               pausa=float(inp.get("delaySeconds", 1)))
 
         seen_store = await Actor.open_key_value_store(name=SEEN_STORE)
         hist_store = await Actor.open_key_value_store(name=HISTORY_STORE)
@@ -507,6 +536,7 @@ async def main() -> None:
                    "fakeDiscountsFound": sum(1 for d in judged_all if d["verdict"] == "INFLATED_LIST_PRICE"),
                    "verified": len(judged_all), "mode": "discover", "searches": len(searches), "pagesRead": reader.paginas,
                    "blocks": reader.bloqueos, "usedResidentialFallback": reader.respaldo,
+                   "abroadPagesFixed": reader.fuera,
                    "candidates": len(candidates), "delivered": state["delivered"]}
         await Actor.set_value("OUTPUT", summary)
         await Actor.set_status_message(f"Done: {state['delivered']} deals delivered from {len(candidates)} candidates.")

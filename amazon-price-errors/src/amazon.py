@@ -220,6 +220,12 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
     return f
 
 
+# Signs that Amazon shows the page to a visitor ABROAD (wrong prices, no EU 30-day reference)
+FUERA = re.compile(r"Gravámenes a la importación|Cargos de importación|Importgebühren|Einfuhrabgaben|"
+                   r"Liefern nach (?!Deutschland)|indirizzo di consegna: (?!Italia)|Oneri di importazione|"
+                   r"Frais d'importation|Livraison (?:à|en) (?:États-Unis|Estonie)|"
+                   r"Invoerkosten", re.I)
+
 SIN_RESULTADOS = re.compile(r"s-no-results|No results for|No hay resultados|Keine Ergebnisse|Nessun risultato|"
                             r"Aucun résultat|Geen resultaten|Brak wyników|Inga resultat|did not match any products|"
                             r"no ha coincidido con ningún producto|ergab keine Treffer|non ha prodotto risultati", re.I)
@@ -241,15 +247,16 @@ class Lector:
         self.bloqueos = 0
         self.seguidos = 0
         self.respaldo = False
+        self.fuera = 0
 
-    def _proxy(self):
+    def _proxy(self, pais: str):
         f = self.nueva_ip_respaldo if (self.respaldo and self.nueva_ip_respaldo) else self.nueva_ip
-        return f() if f else None
+        return f(pais) if f else None
 
     def get(self, url: str, pais: str) -> str | None:
         for intento in range(4):
             try:
-                proxy = self._proxy()
+                proxy = self._proxy(pais)
             except Exception:
                 proxy = None
             cab = {"User-Agent": random.choice(NAVEGADORES), "Accept-Language": MARKETS[pais][4],
@@ -260,6 +267,13 @@ class Lector:
                                  proxies={"http": proxy, "https": proxy} if proxy else None)
             except requests.RequestException:
                 time.sleep(self.pausa)
+                continue
+            if r.status_code == 200 and FUERA.search(r.text) and self.nueva_ip_respaldo and not self.respaldo \
+                    and intento < 3:
+                # Amazon thinks we are abroad (import fees, foreign delivery address): local residential IP
+                self.fuera += 1
+                if self.fuera >= 2:
+                    self.respaldo = True
                 continue
             if r.status_code == 200 and not CAPTCHA.search(r.text[:30000]):
                 self.paginas += 1
