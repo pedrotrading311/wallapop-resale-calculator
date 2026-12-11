@@ -182,7 +182,8 @@
     "maxPrice": {
       "title": "Maximum price (optional)",
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Skip items above this price, in the marketplace currency."
     },
     "minRating": {
       "title": "Minimum star rating (optional)",
@@ -202,7 +203,8 @@
         "4.3★+",
         "4.5★+"
       ],
-      "default": "0"
+      "default": "0",
+      "description": "Skip products rated below this (when Amazon shows the rating)."
     },
     "onlySoldByAmazon": {
       "title": "Only sold by Amazon",
@@ -228,7 +230,8 @@
       "type": "integer",
       "default": 15,
       "minimum": 0,
-      "maximum": 100
+      "maximum": 100,
+      "description": "Max resale checks per run"
     },
     "onlyNewDeals": {
       "title": "🔔 Only new deals (for scheduled runs)",
@@ -276,8 +279,7 @@
       "title": "Quiet hours for the public channel (optional)",
       "type": "string",
       "editor": "textfield",
-      "description": "e.g. '1-8' = no public posts from 01:00 to 08:00. Deals wait in the queue.",
-      "prefill": ""
+      "description": "e.g. '1-8' = no public posts from 01:00 to 08:00. Deals wait in the queue."
     },
     "timezone": {
       "title": "Time zone",
@@ -320,7 +322,8 @@
         "Français",
         "Português"
       ],
-      "default": "en"
+      "default": "en",
+      "description": "Language of alerts and ready-to-post texts"
     },
     "affiliateTags": {
       "title": "💰 Amazon affiliate tags (optional)",
@@ -349,14 +352,16 @@
       "type": "integer",
       "default": 1,
       "minimum": 1,
-      "maximum": 10
+      "maximum": 10,
+      "description": "More pages = more candidates and more search-page events."
     },
     "delaySeconds": {
       "title": "Delay between requests (seconds)",
       "type": "integer",
       "default": 2,
       "minimum": 0,
-      "maximum": 20
+      "maximum": 20,
+      "description": "Pause between requests. Higher is gentler with Amazon."
     },
     "residentialFallback": {
       "title": "Automatic residential fallback",
