@@ -313,6 +313,11 @@ async def main() -> None:
                     Actor.log.warning("%s · %s p%d: blocked or empty", MARKETS[cc][1], label[:60], page)
                     break
                 found = amazon.busqueda(html, cc)
+                if not found and state.get("debug_saved", 0) < 3:
+                    # Keep a copy of empty pages: tells a real "no results" from a soft block
+                    state["debug_saved"] = state.get("debug_saved", 0) + 1
+                    await Actor.set_value(f"DEBUG-empty-{cc}-{state['debug_saved']}", html[:400000],
+                                          content_type="text/html")
                 await charge("search-page")
                 why = {"no crossed-out price": 0, "discount too small": 0, "price out of range": 0,
                        "low rating": 0, "not your keyword": 0}
