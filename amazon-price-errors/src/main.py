@@ -309,16 +309,28 @@ async def main() -> None:
                     break
                 found = amazon.busqueda(html, cc)
                 await charge("search-page")
+                why = {"no crossed-out price": 0, "discount too small": 0, "price out of range": 0,
+                       "low rating": 0, "not your keyword": 0}
                 for a in found:
                     disc = (1 - a.precio / a.tachado) * 100 if a.tachado else 0
                     if a.precio < min_price or (max_price and a.precio > max_price):
+                        why["price out of range"] += 1
                         continue
                     if min_rating and a.rating and a.rating < min_rating:
+                        why["low rating"] += 1
                         continue
                     if strict and label in keywords and not matches(label, a.nombre):
-                        continue  # Amazon pads results with unrelated products
-                    if disc >= min_disc - 1:
+                        why["not your keyword"] += 1  # Amazon pads results with unrelated products
+                        continue
+                    if not a.tachado:
+                        why["no crossed-out price"] += 1
+                    elif disc >= min_disc - 1:
                         candidates.setdefault((cc, a.asin), a)
+                    else:
+                        why["discount too small"] += 1
+                skipped = ", ".join(f"{v} {k}" for k, v in why.items() if v)
+                if skipped:
+                    Actor.log.info("   skipped: %s", skipped)
                 Actor.log.info("%s · '%s' p%d → %d products, %d candidates", MARKETS[cc][1], label[:60], page,
                                len(found), len(candidates))
                 if len(found) < 10:
