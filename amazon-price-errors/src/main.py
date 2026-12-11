@@ -71,6 +71,11 @@ def _plain(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
 
 
+def ratio(a) -> float:
+    """Price / list price (unknown list price goes after the known deep discounts)."""
+    return a.precio / a.tachado if a.tachado else 0.6
+
+
 def matches(keyword: str, title: str) -> bool:
     """Every word of the keyword must appear in the title (accents and case ignored)."""
     t = _plain(title)
@@ -323,7 +328,12 @@ async def main() -> None:
                         why["not your keyword"] += 1  # Amazon pads results with unrelated products
                         continue
                     if not a.tachado:
-                        why["no crossed-out price"] += 1
+                        if "rh=p_8" in u:
+                            # Amazon's own discount filter said it is discounted but the card hides the list
+                            # price: keep it, the product page will tell the real reference
+                            candidates.setdefault((cc, a.asin), a)
+                        else:
+                            why["no crossed-out price"] += 1
                     elif disc >= min_disc - 1:
                         candidates.setdefault((cc, a.asin), a)
                     else:
@@ -346,9 +356,9 @@ async def main() -> None:
         best_by_asin: dict = {}
         for a in candidates.values():  # same product discounted in several countries: keep the deepest discount
             k = (a.asin, MARKETS[a.pais][3])
-            if k not in best_by_asin or a.precio / a.tachado < best_by_asin[k].precio / best_by_asin[k].tachado:
+            if k not in best_by_asin or ratio(a) < ratio(best_by_asin[k]):
                 best_by_asin[k] = a
-        ordered = sorted(best_by_asin.values(), key=lambda a: a.precio / a.tachado)
+        ordered = sorted(best_by_asin.values(), key=ratio)
         await Actor.set_status_message(f"Verifying {min(len(ordered), max_verify)} of {len(ordered)} candidates…")
         for i, a in enumerate(ordered):
             if state["stop"]:

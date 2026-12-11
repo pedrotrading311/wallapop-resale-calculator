@@ -51,6 +51,9 @@ REF_30D = re.compile(r"(?:precio m[aá]s bajo de los [uú]ltimos 30 d[ií]as|nie
 VENDIDO_POR_AMAZON = re.compile(r"vendido por amazon|verkauf durch amazon|verkäufer\s*amazon|vendu par amazon|"
                                 r"venduto da amazon|verkocht door amazon|sprzedawany przez amazon|säljs av amazon|"
                                 r"sold by amazon|vendido pela amazon", re.I)
+RECOMENDADO = re.compile(r"(?:precio recomendado|pvp recomendado|pvpr|rrp|uvp|unverb\. preisempf\.?|"
+                         r"prezzo consigliato|prix conseill[ée]|adviesprijs|list price|typical price|"
+                         r"prezzo più basso recente|precio anterior|ehemaliger preis)\s*:?\s*([€£$]?\s?\d[\d.,\s]*(?:€)?)", re.I)
 SIN_STOCK = ("no disponible", "nicht verfügbar", "derzeit nicht", "indisponible", "non disponibile", "niet beschikbaar",
              "currently unavailable", "niedostępny", "inte tillgänglig", "não disponível", "在庫切れ")
 
@@ -125,6 +128,18 @@ def busqueda(html: str, pais: str) -> list[Anuncio]:
         nombre = _t(el.select_one("h2"))
         precio = leer_precio(_t(el.select_one("span.a-price:not(.a-text-price) span.a-offscreen")))
         tachado = leer_precio(_t(el.select_one('span.a-price[data-a-strike="true"] span.a-offscreen')))
+        if not tachado:  # "Precio recomendado / RRP / UVP" shown as secondary text-price
+            for t in el.select("span.a-price.a-text-price span.a-offscreen"):
+                v = leer_precio(_t(t))
+                if v and v > (precio or 0) * 1.05:
+                    tachado = v
+                    break
+        if not tachado:
+            m = RECOMENDADO.search(_t(el))
+            if m:
+                v = leer_precio(m.group(1))
+                if v and precio and v > precio * 1.05:
+                    tachado = v
         if not asin or not nombre or not precio:
             continue
         img = el.select_one("img.s-image")
