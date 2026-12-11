@@ -81,6 +81,13 @@ def leer_precio(valor) -> float | None:
     return n if n > 0 else None
 
 
+# Generic "…30 days…: 49,99 €" in any language, and labels that mean "previous price" under the EU Omnibus rule
+REF_30D_ANY = re.compile(r"30\s*(?:d[ií]as|tage[n]?|giorni|jours|dagen|dni|dagar|days)[^\d€£$]{0,30}?"
+                         r"([€£$]?\s?\d[\d.,]*\s?(?:€|zł|kr)?)", re.I)
+ANTERIOR = re.compile(r"precio anterior|vorher|bisheriger preis|prezzo precedente|prix pr[ée]c[ée]dent|vorige prijs|"
+                      r"poprzednia cena|tidigare pris|was price", re.I)
+
+
 def _t(el) -> str:
     return el.get_text(" ", strip=True) if el else ""
 
@@ -120,6 +127,7 @@ class Ficha:
     rating: float | None = None
     reviews: int | None = None
     coupon: str | None = None
+    texto_precio: str = ""
 
 
 def busqueda(html: str, pais: str) -> list[Anuncio]:
@@ -172,8 +180,16 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
         tachado = leer_precio(_t(soup.select_one(sel)))
         if tachado:
             break
-    bloque = _t(soup.select_one("#corePriceDisplay_desktop_feature_div, #corePrice_feature_div, #apex_desktop"))
-    m = REF_30D.search(bloque or "")
+    bloque = " ".join(_t(x) for x in soup.select(
+        "#corePriceDisplay_desktop_feature_div, #corePrice_feature_div, #apex_desktop, #apex_offerDisplay_desktop, "
+        "#buybox, #desktop_buybox"))
+    m = REF_30D.search(bloque or "") or REF_30D_ANY.search(bloque or "")
+    ref_anterior = None
+    for b in soup.select(".basisPrice, [data-a-strike='true']"):
+        etiqueta = _t(b.parent) if b.parent else ""
+        if ANTERIOR.search(etiqueta):
+            ref_anterior = leer_precio(_t(b.select_one(".a-offscreen")) or etiqueta)
+            break
     mt = TIPICO.search(bloque or "")
     vendedor = _t(soup.select_one('[offer-display-feature-name="desktop-merchant-info"] .offer-display-feature-text'))
     if vendedor:
@@ -195,11 +211,23 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
     rating = _num(_t(soup.select_one("#acrPopover span.a-icon-alt, #averageCustomerReviews span.a-icon-alt")))
     reviews = re.sub(r"\D", "", _t(soup.select_one("#acrCustomerReviewText")))
     coupon = _t(soup.select_one("#promoPriceBlockMessage_feature_div, .couponLabelText")) or None
-    return Ficha(pais, asin, precio, _t(soup.select_one("#productTitle")) or None, tachado,
-                 leer_precio(m.group(1)) if m else None, leer_precio(mt.group(2)) if mt else None,
+    f = Ficha(pais, asin, precio, _t(soup.select_one("#productTitle")) or None, tachado,
+                 (leer_precio(m.group(1)) if m else None) or ref_anterior, leer_precio(mt.group(2)) if mt else None,
                  por_amazon, stock, variantes,
                  imagen if imagen and imagen.startswith("http") else None,
                  rating if rating and rating <= 5 else None, int(reviews) if reviews else None, coupon)
+    f.texto_precio = re.sub(r"\s+", " ", bloque)[:500]
+    return f
+
+
+SIN_RESULTADOS = re.compile(r"s-no-results|No results for|No hay resultados|Keine Ergebnisse|Nessun risultato|"
+                            r"Aucun résultat|Geen resultaten|Brak wyników|Inga resultat|did not match any products|"
+                            r"no ha coincidido con ningún producto|ergab keine Treffer|non ha prodotto risultati", re.I)
+
+
+def pagina_vacia_sospechosa(html: str) -> bool:
+    """A results page with no products and no 'no results' message is a disguised block."""
+    return 's-search-result' not in html and not SIN_RESULTADOS.search(html)
 
 
 class Lector:

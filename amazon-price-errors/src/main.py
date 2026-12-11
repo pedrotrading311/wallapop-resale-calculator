@@ -204,6 +204,7 @@ async def main() -> None:
         seen = {k: v for k, v in seen.items() if now - v.get("t", 0) < FORGET_DAYS * 86400}
         history: dict = await hist_store.get_value("history") or {}
         state = {"stop": False, "delivered": 0, "checked": 0, "posted": 0, "resale": 0}
+        diag = {"abroad_ok": 0, "abroad_missing": 0, "abroad_fail": 0, "unverified_logged": 0}
         q_store = await Actor.open_key_value_store(name=QUEUE_STORE)
         queue: list = await q_store.get_value("queue") or []
         judged_all: list[dict] = []
@@ -241,12 +242,19 @@ async def main() -> None:
                 state["stop"] = True
 
         async def price_abroad(c2: str, asin: str) -> float | None:
-            html = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/s?k={asin}", c2)
+            url = f"https://www.{MARKETS[c2][0]}/s?k={asin}"
+            html = await asyncio.to_thread(reader.get, url, c2)
+            if html and amazon.pagina_vacia_sospechosa(html):
+                html = await asyncio.to_thread(reader.get, url, c2)
             if not html:
+                diag["abroad_fail"] += 1
                 return None
-            for x in amazon.busqueda(html, c2):
+            found = amazon.busqueda(html, c2)
+            for x in found:
                 if x.asin == asin:
+                    diag["abroad_ok"] += 1
                     return x.precio
+            diag["abroad_missing"] += 1
             return None
 
         async def build_offer(cc: str, asin: str, base: dict, do_verify: bool) -> dict:
@@ -268,6 +276,7 @@ async def main() -> None:
                                  "reviews": f.reviews, "coupon": f.coupon}.items():
                         if v and not offer.get(k):
                             offer[k] = v
+                    offer["_priceText"] = f.texto_precio
                     offer.update({"lowest30d": f.precio_30d, "typicalPrice": f.precio_tipico, "variants": f.variantes,
                                   "soldByAmazon": f.vendido_por_amazon, "inStock": f.en_stock})
                 # Same item on other marketplaces: a search by ASIN (search pages are rarely blocked,
@@ -361,6 +370,13 @@ async def main() -> None:
                     break
                 u = amazon.con_pagina(url, page)
                 html = await asyncio.to_thread(reader.get, u, cc)
+                for _ in range(2):  # disguised block (200 OK, no products, no "no results" text): new IP
+                    if html is None or not amazon.pagina_vacia_sospechosa(html):
+                        break
+                    reader.bloqueos += 1
+                    Actor.log.info("   %s: empty page without 'no results' message — retrying with a new IP",
+                                   MARKETS[cc][1])
+                    html = await asyncio.to_thread(reader.get, u, cc)
                 if html is None:
                     Actor.log.warning("%s · %s p%d: blocked or empty", MARKETS[cc][1], label[:60], page)
                     break
@@ -442,6 +458,10 @@ async def main() -> None:
             if offer is None:
                 continue
             result = judge(offer, min_real)
+            price_text = result.pop("_priceText", "")
+            if do_verify and result["verdict"] == "UNVERIFIED" and diag["unverified_logged"] < 3:
+                diag["unverified_logged"] += 1
+                Actor.log.info("   🔎 diagnostic %s: price block seen = %r", a.asin, price_text[:400])
             if do_verify:
                 judged_all.append(result)
                 if result["verdict"] not in show:
@@ -483,7 +503,7 @@ async def main() -> None:
             Actor.log.info("📊 Visual report: %s", report_url)
         except Exception as e:
             Actor.log.warning("Report not saved: %s", e)
-        summary = {"reportUrl": report_url, "postedToChannel": state["posted"], "queuedForChannel": len(queue),
+        summary = {"reportUrl": report_url, "sameItemAbroad": {k: v for k, v in diag.items() if k != "unverified_logged"}, "postedToChannel": state["posted"], "queuedForChannel": len(queue),
                    "fakeDiscountsFound": sum(1 for d in judged_all if d["verdict"] == "INFLATED_LIST_PRICE"),
                    "verified": len(judged_all), "mode": "discover", "searches": len(searches), "pagesRead": reader.paginas,
                    "blocks": reader.bloqueos, "usedResidentialFallback": reader.respaldo,
