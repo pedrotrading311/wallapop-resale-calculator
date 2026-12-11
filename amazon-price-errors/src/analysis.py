@@ -87,6 +87,12 @@ def judge(offer: dict, min_real_discount: float = 30.0) -> dict:
     if hist.get("points", 0) >= 3 and hist.get("median"):
         refs.append(hist["median"])
     signals = []
+    if offer.get("productPagePrice"):
+        signals.append(f"Product page shows {money(offer['productPagePrice'], cc)} (other variant or seller): "
+                       f"check the option you buy")
+    if list_price and list_price <= price:
+        list_price = None
+        offer = {**offer, "listPrice": None}
 
     reference = statistics.median(refs) if refs else None
     real = round((1 - price / reference) * 100, 1) if reference else None

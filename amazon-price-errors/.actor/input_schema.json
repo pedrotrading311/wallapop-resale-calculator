@@ -29,6 +29,12 @@
         "LEGO"
       ]
     },
+    "strictKeywordMatch": {
+      "title": "Only products whose title contains my keywords",
+      "type": "boolean",
+      "default": true,
+      "description": "Amazon pads discount searches with unrelated products. Keep this on to get only what you searched for."
+    },
     "categories": {
       "title": "🤖 Autopilot categories (no keywords needed)",
       "type": "array",

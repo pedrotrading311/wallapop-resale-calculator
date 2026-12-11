@@ -66,6 +66,17 @@ def parse_quiet(text: str | None) -> tuple | None:
 
 
 # ----------------------------------------------------------------------------- helpers
+def _plain(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+
+def matches(keyword: str, title: str) -> bool:
+    """Every word of the keyword must appear in the title (accents and case ignored)."""
+    t = _plain(title)
+    return all(w in t for w in _plain(keyword).split())
+
+
 def cross_countries(cc: str, selected: list[str]) -> list[str]:
     cur = MARKETS[cc][3]
     same = [c for c in selected if c != cc and MARKETS[c][3] == cur]
@@ -120,6 +131,7 @@ async def main() -> None:
                "tz": inp.get("timezone") or "Europe/Madrid"}
         categories = [c for c in (inp.get("categories") or [])]
         resale_check = bool(inp.get("resaleCheck", True))
+        strict = bool(inp.get("strictKeywordMatch", True))
         max_resale = int(inp.get("maxResaleChecks", 15))
         shipping = float(inp.get("resaleShippingCost", 6))
 
@@ -200,7 +212,12 @@ async def main() -> None:
                 if html:
                     f = amazon.ficha(html, cc, asin)
                     if f.precio:
-                        offer["price"] = f.precio
+                        seen_price = offer.get("price")
+                        if seen_price and not (0.7 * seen_price <= f.precio <= 1.3 * seen_price):
+                            # Product page shows another variant/seller: keep the price the deal was found at
+                            offer["productPagePrice"] = f.precio
+                        else:
+                            offer["price"] = f.precio
                     for k, v in {"title": f.nombre, "listPrice": f.tachado, "image": f.imagen, "rating": f.rating,
                                  "reviews": f.reviews, "coupon": f.coupon}.items():
                         if v and not offer.get(k):
@@ -298,6 +315,8 @@ async def main() -> None:
                         continue
                     if min_rating and a.rating and a.rating < min_rating:
                         continue
+                    if strict and label in keywords and not matches(label, a.nombre):
+                        continue  # Amazon pads results with unrelated products
                     if disc >= min_disc - 1:
                         candidates.setdefault((cc, a.asin), a)
                 Actor.log.info("%s · '%s' p%d → %d products, %d candidates", MARKETS[cc][1], label[:60], page,
