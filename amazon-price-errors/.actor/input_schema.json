@@ -359,6 +359,14 @@
       "maximum": 300,
       "description": "Biggest discounts first. Each verification takes ~5-15 s: for more than ~15 per run, raise the run Timeout in Run options."
     },
+    "concurrency": {
+      "title": "Parallel verifications",
+      "type": "integer",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 8,
+      "description": "How many deals are verified at the same time, each from a different IP. Higher = faster."
+    },
     "maxPagesPerSearch": {
       "title": "Result pages per search",
       "type": "integer",

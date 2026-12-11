@@ -240,6 +240,15 @@ async def main() -> None:
             if r and r.event_charge_limit_reached:
                 state["stop"] = True
 
+        async def price_abroad(c2: str, asin: str) -> float | None:
+            html = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/s?k={asin}", c2)
+            if not html:
+                return None
+            for x in amazon.busqueda(html, c2):
+                if x.asin == asin:
+                    return x.precio
+            return None
+
         async def build_offer(cc: str, asin: str, base: dict, do_verify: bool) -> dict:
             offer = {"asin": asin, "country": cc, "marketplace": MARKETS[cc][1], "url": f"https://www.{MARKETS[cc][0]}/dp/{asin}",
                      "lowest30d": None, "variants": [], "otherCountries": {}, "soldByAmazon": None, "inStock": None,
@@ -261,23 +270,22 @@ async def main() -> None:
                             offer[k] = v
                     offer.update({"lowest30d": f.precio_30d, "typicalPrice": f.precio_tipico, "variants": f.variantes,
                                   "soldByAmazon": f.vendido_por_amazon, "inStock": f.en_stock})
-                for c2 in cross_countries(cc, countries):
-                    h = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/dp/{asin}", c2)
-                    if h:
-                        f2 = amazon.ficha(h, c2, asin)
-                        if f2.precio and f2.en_stock is not False:
-                            offer["otherCountries"][c2] = f2.precio
+                # Same item on other marketplaces: a search by ASIN (search pages are rarely blocked,
+                # product pages often are), all countries in parallel
+                peers = cross_countries(cc, countries)
+                prices = await asyncio.gather(*[price_abroad(c2, asin) for c2 in peers])
+                for c2, p2 in zip(peers, prices):
+                    if p2:
+                        offer["otherCountries"][c2] = p2
                 if not offer["otherCountries"] and cross_ccy:
                     # No same-currency peer (US, UK, CA, JP, IN…): same ASIN abroad, converted at ECB rates
-                    for c2 in RELATED.get(cc, []):
-                        h = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/dp/{asin}", c2)
-                        if h:
-                            f2 = amazon.ficha(h, c2, asin)
-                            if f2.precio and f2.en_stock is not False:
-                                conv = fx.convert(f2.precio, MARKETS[c2][3], MARKETS[cc][3])
-                                if conv:
-                                    offer.setdefault("foreignPrices", {})[c2] = {
-                                        "price": f2.precio, "currency": MARKETS[c2][3], "converted": round(conv, 2)}
+                    rel = RELATED.get(cc, [])
+                    prices = await asyncio.gather(*[price_abroad(c2, asin) for c2 in rel])
+                    for c2, p2 in zip(rel, prices):
+                        conv = fx.convert(p2, MARKETS[c2][3], MARKETS[cc][3]) if p2 else None
+                        if conv:
+                            offer.setdefault("foreignPrices", {})[c2] = {
+                                "price": p2, "currency": MARKETS[c2][3], "converted": round(conv, 2)}
             key = f"{cc}:{asin}"
             pts = history.get(key, [])
             offer["history"] = history_stats(pts)
@@ -409,22 +417,36 @@ async def main() -> None:
                 best_by_asin[k] = a
         ordered = sorted(best_by_asin.values(), key=ratio)
         await Actor.set_status_message(f"Verifying {min(len(ordered), max_verify)} of {len(ordered)} candidates…")
-        for i, a in enumerate(ordered):
-            if state["stop"]:
-                break
-            if seconds_left() < 45:
-                Actor.log.warning("Run timeout is close: stopping now to save results. Raise the timeout in "
-                                  "Run options or lower 'Max deals to verify' to check more deals per run.")
-                break
-            do_verify = verify and i < max_verify
+        # Verify several candidates at once (each request gets its own IP)
+        sem = asyncio.Semaphore(max(1, min(8, int(inp.get("concurrency", 4)))))
+        warned = {"t": False}
+
+        async def verify_one(i, a):
             base = {"title": a.nombre, "price": a.precio, "listPrice": a.tachado, "image": a.imagen,
                     "rating": a.rating, "reviews": a.reviews, "coupon": a.coupon}
-            offer = await build_offer(a.pais, a.asin, base, do_verify)
-            if do_verify:
-                await charge("deal-checked")
+            do_verify = verify and i < max_verify
+            async with sem:
+                if state["stop"] or (do_verify and seconds_left() < 45):
+                    if not warned["t"] and seconds_left() < 45:
+                        warned["t"] = True
+                        Actor.log.warning("Run timeout is close: stopping verification to save results. Raise the "
+                                          "Timeout in Run options or lower 'Max deals to verify'.")
+                    return a, None, False
+                offer = await build_offer(a.pais, a.asin, base, do_verify)
+                if do_verify:
+                    await charge("deal-checked")
+                return a, offer, do_verify
+
+        for fut in asyncio.as_completed([verify_one(i, a) for i, a in enumerate(ordered)]):
+            a, offer, do_verify = await fut  # deliver each deal as soon as it is verified
+            if offer is None:
+                continue
             result = judge(offer, min_real)
             if do_verify:
                 judged_all.append(result)
+                if result["verdict"] not in show:
+                    Actor.log.info("   %s · %s · %s → %s (real %s %%, not in 'Show me')", MARKETS[a.pais][1], a.asin,
+                                   result["price"], result["verdict"], result.get("realDiscountPct"))
             if result["verdict"] not in show or result.get("inStock") is False:
                 continue
             if only_amazon and result.get("soldByAmazon") is False:
