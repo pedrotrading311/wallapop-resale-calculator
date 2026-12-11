@@ -306,7 +306,8 @@ async def main() -> None:
                         if v and not offer.get(k):
                             offer[k] = v
                     offer["_priceText"] = f.texto_precio
-                    offer.update({"lowest30d": f.precio_30d, "typicalPrice": f.precio_tipico, "variants": f.variantes,
+                    offer.update({"lowest30d": f.precio_30d, "typicalPrice": f.precio_tipico or offer.get("typicalPrice"),
+                                  "variants": f.variantes,
                                   "soldByAmazon": f.vendido_por_amazon, "inStock": f.en_stock})
                 # Same item on other marketplaces: a search by ASIN (search pages are rarely blocked,
                 # product pages often are), all countries in parallel
@@ -469,6 +470,8 @@ async def main() -> None:
         async def verify_one(i, a):
             base = {"title": a.nombre, "price": a.precio, "listPrice": a.tachado, "image": a.imagen,
                     "rating": a.rating, "reviews": a.reviews, "coupon": a.coupon}
+            if a.tipo_tachado in ("typical", "was") and a.tachado:
+                base["typicalPrice"] = a.tachado  # Amazon-computed usual price (US Typical / UK Was Price)
             do_verify = verify and i < max_verify
             async with sem:
                 if state["stop"] or (do_verify and seconds_left() < 45):

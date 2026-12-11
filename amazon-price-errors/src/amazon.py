@@ -109,6 +109,7 @@ class Anuncio:
     rating: float | None = None
     reviews: int | None = None
     coupon: str | None = None
+    tipo_tachado: str | None = None  # "typical"/"was" (Amazon-computed, trustworthy) or "list"/"rrp" (seller-set)
 
 
 @dataclass
@@ -138,7 +139,15 @@ def busqueda(html: str, pais: str) -> list[Anuncio]:
         asin = el.get("data-asin")
         nombre = _t(el.select_one("h2"))
         precio = leer_precio(_t(el.select_one("span.a-price:not(.a-text-price) span.a-offscreen")))
-        tachado = leer_precio(_t(el.select_one('span.a-price[data-a-strike="true"] span.a-offscreen')))
+        strike = el.select_one('span.a-price[data-a-strike="true"]')
+        tachado = leer_precio(_t(strike.select_one("span.a-offscreen"))) if strike else None
+        tipo = None
+        if strike is not None:
+            etiqueta = (_t(strike.parent) if strike.parent else "").lower()
+            prev = strike.find_previous(string=True)
+            etiqueta += " " + (str(prev).lower() if prev else "")
+            tipo = ("typical" if "typical" in etiqueta else "was" if "was" in etiqueta
+                    else "rrp" if "rrp" in etiqueta else "list" if "list" in etiqueta else None)
         if not tachado:  # "Precio recomendado / RRP / UVP" shown as secondary text-price
             for t in el.select("span.a-price.a-text-price span.a-offscreen"):
                 v = leer_precio(_t(t))
@@ -159,7 +168,7 @@ def busqueda(html: str, pais: str) -> list[Anuncio]:
         coupon = _t(el.select_one(".s-coupon-unclipped, .s-coupon-clipped")) or None
         salida.append(Anuncio(pais, asin, nombre, precio, tachado, f"https://www.{dom}/dp/{asin}",
                               img.get("src") if img else None, rating if rating and rating <= 5 else None,
-                              int(rev_txt) if rev_txt else None, coupon))
+                              int(rev_txt) if rev_txt else None, coupon, tipo))
     return salida
 
 
