@@ -134,6 +134,12 @@
         "it"
       ]
     },
+    "crossCurrencyCheck": {
+      "title": "Cross-currency verification (US, UK, CA, JP, IN…)",
+      "type": "boolean",
+      "default": true,
+      "description": "When a marketplace has no same-currency peer, the same item is checked on related marketplaces (e.g. US↔CA, UK↔DE/FR, JP↔US) and converted with the European Central Bank's daily rates."
+    },
     "minDiscount": {
       "title": "Minimum crossed-out discount (%)",
       "type": "integer",

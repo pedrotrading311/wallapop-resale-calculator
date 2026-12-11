@@ -48,6 +48,7 @@ Add keywords (`Dyson`, `LEGO`, `PS5`, `Makita`, `robot vacuum`…) or any Amazon
 2. **The same ASIN on other marketplaces of the same currency** — euro deals are always cross-checked on at least 3 EU Amazons.
 3. **Sibling variants** — sizes/colours of the same listing.
 4. **Price history** — this Actor's own record of the item across your runs.
+5. **Outside the EU:** Amazon's **Typical price** (US, CA, AU) and **Was Price** (UK, 90-day median), plus the same item on related marketplaces in other currencies (US↔CA, UK↔DE/FR, JP↔US, IN↔UK/US…) converted with the **European Central Bank's daily rates**. Every country gets a real verification.
 
 ## 👀 Mode 2 — Watch your products
 

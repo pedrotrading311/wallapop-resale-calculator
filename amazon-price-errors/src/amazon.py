@@ -51,6 +51,8 @@ REF_30D = re.compile(r"(?:precio m[aá]s bajo de los [uú]ltimos 30 d[ií]as|nie
 VENDIDO_POR_AMAZON = re.compile(r"vendido por amazon|verkauf durch amazon|verkäufer\s*amazon|vendu par amazon|"
                                 r"venduto da amazon|verkocht door amazon|sprzedawany przez amazon|säljs av amazon|"
                                 r"sold by amazon|vendido pela amazon", re.I)
+# Amazon's own "usual price" outside the EU: Typical price (US/CA/AU), Was Price = 90-day median (UK)
+TIPICO = re.compile(r"(?:typical price|typical|was price|was)\s*:?\s*([£$€]|C\$|A\$)?\s?(\d[\d.,]*)", re.I)
 RECOMENDADO = re.compile(r"(?:precio recomendado|pvp recomendado|pvpr|rrp|uvp|unverb\. preisempf\.?|"
                          r"prezzo consigliato|prix conseill[ée]|adviesprijs|list price|typical price|"
                          r"prezzo più basso recente|precio anterior|ehemaliger preis)\s*:?\s*([€£$]?\s?\d[\d.,\s]*(?:€)?)", re.I)
@@ -110,6 +112,7 @@ class Ficha:
     nombre: str | None = None
     tachado: float | None = None
     precio_30d: float | None = None
+    precio_tipico: float | None = None   # US/CA/AU "Typical price", UK "Was Price" (90-day median)
     vendido_por_amazon: bool | None = None
     en_stock: bool | None = None
     variantes: list = field(default_factory=list)
@@ -171,6 +174,7 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
             break
     bloque = _t(soup.select_one("#corePriceDisplay_desktop_feature_div, #corePrice_feature_div, #apex_desktop"))
     m = REF_30D.search(bloque or "")
+    mt = TIPICO.search(bloque or "")
     vendedor = _t(soup.select_one('[offer-display-feature-name="desktop-merchant-info"] .offer-display-feature-text'))
     if vendedor:
         por_amazon = "amazon" in vendedor.lower()
@@ -192,7 +196,8 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
     reviews = re.sub(r"\D", "", _t(soup.select_one("#acrCustomerReviewText")))
     coupon = _t(soup.select_one("#promoPriceBlockMessage_feature_div, .couponLabelText")) or None
     return Ficha(pais, asin, precio, _t(soup.select_one("#productTitle")) or None, tachado,
-                 leer_precio(m.group(1)) if m else None, por_amazon, stock, variantes,
+                 leer_precio(m.group(1)) if m else None, leer_precio(mt.group(2)) if mt else None,
+                 por_amazon, stock, variantes,
                  imagen if imagen and imagen.startswith("http") else None,
                  rating if rating and rating <= 5 else None, int(reviews) if reviews else None, coupon)
 

@@ -11,6 +11,7 @@ from . import amazon
 from .amazon import MARKETS
 from .analysis import VERDICTS, judge, post_text, telegram_html
 from .categories import category_url
+from .fx import FX
 from .report import build as build_report
 from .resale import resale_value
 
@@ -104,6 +105,12 @@ def matches(keyword: str, title: str) -> bool:
     return not ACCESSORY.search(before)
 
 
+# Related marketplaces in OTHER currencies that usually share ASINs (used when no same-currency peer exists)
+RELATED = {"us": ["ca", "uk"], "ca": ["us"], "mx": ["us"], "br": ["us"], "uk": ["de", "fr"], "in": ["uk", "us"],
+           "au": ["us", "uk"], "jp": ["us"], "pl": ["de"], "se": ["de"], "ie": [], "es": [], "de": [], "it": [],
+           "fr": [], "nl": [], "be": []}
+
+
 def cross_countries(cc: str, selected: list[str]) -> list[str]:
     cur = MARKETS[cc][3]
     same = [c for c in selected if c != cc and MARKETS[c][3] == cur]
@@ -159,6 +166,7 @@ async def main() -> None:
         categories = [c for c in (inp.get("categories") or [])]
         resale_check = bool(inp.get("resaleCheck", True))
         strict = bool(inp.get("strictKeywordMatch", True))
+        cross_ccy = bool(inp.get("crossCurrencyCheck", True))
         max_resale = int(inp.get("maxResaleChecks", 15))
         shipping = float(inp.get("resaleShippingCost", 6))
 
@@ -185,6 +193,8 @@ async def main() -> None:
         def ip_from(c):
             return (lambda: asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30)) if c else None
 
+        fx = await asyncio.to_thread(FX)
+        Actor.log.info("Exchange rates: %s", fx.source)
         reader = amazon.Lector(ip_from(main_cfg), ip_from(backup_cfg), pausa=float(inp.get("delaySeconds", 1)))
 
         seen_store = await Actor.open_key_value_store(name=SEEN_STORE)
@@ -249,7 +259,7 @@ async def main() -> None:
                                  "reviews": f.reviews, "coupon": f.coupon}.items():
                         if v and not offer.get(k):
                             offer[k] = v
-                    offer.update({"lowest30d": f.precio_30d, "variants": f.variantes,
+                    offer.update({"lowest30d": f.precio_30d, "typicalPrice": f.precio_tipico, "variants": f.variantes,
                                   "soldByAmazon": f.vendido_por_amazon, "inStock": f.en_stock})
                 for c2 in cross_countries(cc, countries):
                     h = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/dp/{asin}", c2)
@@ -257,6 +267,17 @@ async def main() -> None:
                         f2 = amazon.ficha(h, c2, asin)
                         if f2.precio and f2.en_stock is not False:
                             offer["otherCountries"][c2] = f2.precio
+                if not offer["otherCountries"] and cross_ccy:
+                    # No same-currency peer (US, UK, CA, JP, IN…): same ASIN abroad, converted at ECB rates
+                    for c2 in RELATED.get(cc, []):
+                        h = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[c2][0]}/dp/{asin}", c2)
+                        if h:
+                            f2 = amazon.ficha(h, c2, asin)
+                            if f2.precio and f2.en_stock is not False:
+                                conv = fx.convert(f2.precio, MARKETS[c2][3], MARKETS[cc][3])
+                                if conv:
+                                    offer.setdefault("foreignPrices", {})[c2] = {
+                                        "price": f2.precio, "currency": MARKETS[c2][3], "converted": round(conv, 2)}
             key = f"{cc}:{asin}"
             pts = history.get(key, [])
             offer["history"] = history_stats(pts)

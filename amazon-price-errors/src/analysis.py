@@ -83,7 +83,11 @@ def judge(offer: dict, min_real_discount: float = 30.0) -> dict:
     list_price = offer.get("listPrice")
     others = {c: p for c, p in (offer.get("otherCountries") or {}).items() if p}
     hist = offer.get("history") or {}
-    refs = [r for r in [offer.get("lowest30d"), *others.values()] if r and r > 0]
+    foreign = {c: v["converted"] for c, v in (offer.get("foreignPrices") or {}).items() if v.get("converted")}
+    refs = [r for r in [offer.get("lowest30d"), offer.get("typicalPrice"), *others.values()] if r and r > 0]
+    if not refs and foreign:
+        # Weaker evidence (prices differ by region, taxes and shipping): only when nothing else exists
+        refs = list(foreign.values())
     if hist.get("points", 0) >= 3 and hist.get("median"):
         refs.append(hist["median"])
     signals = []
@@ -106,6 +110,12 @@ def judge(offer: dict, min_real_discount: float = 30.0) -> dict:
         signals.append(f"Broken variant: other options of this listing cost from {money(sib, cc)}")
     if offer.get("lowest30d"):
         signals.append(f"Amazon's 30-day lowest price: {money(offer['lowest30d'], cc)}")
+    if offer.get("typicalPrice"):
+        signals.append(f"Amazon's typical/was price: {money(offer['typicalPrice'], cc)}")
+    if foreign:
+        signals.append("Same item abroad (converted at ECB rates): " + ", ".join(
+            f"{MARKETS[c][1]} {money(v['price'], c)} ≈ {money(v['converted'], cc)}"
+            for c, v in (offer.get("foreignPrices") or {}).items()))
     if others:
         signals.append("Same item elsewhere: " + ", ".join(
             f"{MARKETS[c][1]} {money(p, c)}" for c, p in sorted(others.items(), key=lambda x: x[1])))
