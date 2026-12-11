@@ -1,4 +1,6 @@
 import asyncio
+import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -71,15 +73,35 @@ def _plain(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
 
 
+def seconds_left() -> float:
+    """Apify kills the run at its timeout: stop early to save results, history and the report."""
+    at = os.environ.get("ACTOR_TIMEOUT_AT") or os.environ.get("APIFY_TIMEOUT_AT")
+    if not at:
+        return 1e9
+    try:
+        return (datetime.fromisoformat(at.replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds()
+    except Exception:
+        return 1e9
+
+
 def ratio(a) -> float:
     """Price / list price (unknown list price goes after the known deep discounts)."""
     return a.precio / a.tachado if a.tachado else 0.6
 
 
+ACCESSORY = re.compile(r"\b(fur|para|per|pour|for|voor|compatible|compatibles|kompatibel|compatibile|adatto|"
+                       r"geeignet|apto|replacement|ersatz|recambio|ricambio)\b[^.]{0,25}$")
+
+
 def matches(keyword: str, title: str) -> bool:
-    """Every word of the keyword must appear in the title (accents and case ignored)."""
+    """Every word of the keyword must appear in the title (accents and case ignored),
+    and the keyword must not be the TARGET of an accessory ('stand for Dyson', 'filtro para Dyson')."""
     t = _plain(title)
-    return all(w in t for w in _plain(keyword).split())
+    words = _plain(keyword).split()
+    if not all(w in t for w in words):
+        return False
+    before = t[:t.find(words[0])]
+    return not ACCESSORY.search(before)
 
 
 def cross_countries(cc: str, selected: list[str]) -> list[str]:
@@ -115,7 +137,7 @@ async def main() -> None:
         min_disc = max(10, min(90, int(inp.get("minDiscount", 50))))
         pages = max(1, min(10, int(inp.get("maxPagesPerSearch", 1))))
         verify = bool(inp.get("verifyDeals", True))
-        max_verify = int(inp.get("maxDealsToVerify", 25))
+        max_verify = int(inp.get("maxDealsToVerify", 15))
         min_price = float(inp.get("minPrice", 20))
         max_price = float(inp.get("maxPrice") or 0)
         min_rating = float(inp.get("minRating") or 0)
@@ -163,7 +185,7 @@ async def main() -> None:
         def ip_from(c):
             return (lambda: asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30)) if c else None
 
-        reader = amazon.Lector(ip_from(main_cfg), ip_from(backup_cfg), pausa=float(inp.get("delaySeconds", 2)))
+        reader = amazon.Lector(ip_from(main_cfg), ip_from(backup_cfg), pausa=float(inp.get("delaySeconds", 1)))
 
         seen_store = await Actor.open_key_value_store(name=SEEN_STORE)
         hist_store = await Actor.open_key_value_store(name=HISTORY_STORE)
@@ -249,7 +271,8 @@ async def main() -> None:
             result.pop("variants", None)
             result["verdictText"] = {"PRICE_ERROR": "🚨 Likely price error", "REAL_DEAL": "✅ Real deal",
                                      "SMALL_REAL_DISCOUNT": "➖ Small real discount",
-                                     "INFLATED_LIST_PRICE": "🤡 Fake discount", "UNVERIFIED": "❔ Unverified"}[result["verdict"]]
+                                     "INFLATED_LIST_PRICE": "🤡 Fake discount", "UNVERIFIED": "❔ Unverified",
+                                     "NO_DISCOUNT": "⛔ No real discount"}[result["verdict"]]
             result["postText"] = post_text(result, cfg["lang"])
             return result
 
@@ -305,7 +328,7 @@ async def main() -> None:
         await Actor.set_status_message(f"Scanning {len(searches)} searches…")
         for cc, url, label in searches:
             for page in range(1, pages + 1):
-                if state["stop"]:
+                if state["stop"] or seconds_left() < 90:
                     break
                 u = amazon.con_pagina(url, page)
                 html = await asyncio.to_thread(reader.get, u, cc)
@@ -367,6 +390,10 @@ async def main() -> None:
         await Actor.set_status_message(f"Verifying {min(len(ordered), max_verify)} of {len(ordered)} candidates…")
         for i, a in enumerate(ordered):
             if state["stop"]:
+                break
+            if seconds_left() < 45:
+                Actor.log.warning("Run timeout is close: stopping now to save results. Raise the timeout in "
+                                  "Run options or lower 'Max deals to verify' to check more deals per run.")
                 break
             do_verify = verify and i < max_verify
             base = {"title": a.nombre, "price": a.precio, "listPrice": a.tachado, "image": a.imagen,

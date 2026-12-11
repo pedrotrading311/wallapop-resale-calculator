@@ -18,32 +18,32 @@ VERDICTS = ["PRICE_ERROR", "REAL_DEAL", "SMALL_REAL_DISCOUNT", "INFLATED_LIST_PR
 TEXTS = {
     "en": {"PRICE_ERROR": "🚨 Likely PRICE ERROR", "REAL_DEAL": "✅ Verified real deal",
            "SMALL_REAL_DISCOUNT": "➖ Small real discount", "INFLATED_LIST_PRICE": "🤡 Fake discount (inflated list price)",
-           "UNVERIFIED": "❔ Discount not verified", "was": "was", "real": "real discount", "on": "on",
+           "UNVERIFIED": "❔ Discount not verified", "NO_DISCOUNT": "⛔ No real discount", "was": "was", "real": "real discount", "on": "on",
            "cheaper_in": "Cheaper in", "coupon": "Coupon", "not_amazon": "Sold by a third-party seller",
            "hurry": "Price errors get fixed fast ⏳", "target": "Target price reached", "low": "Lowest price seen"},
     "es": {"PRICE_ERROR": "🚨 Posible ERROR DE PRECIO", "REAL_DEAL": "✅ Chollo real verificado",
            "SMALL_REAL_DISCOUNT": "➖ Descuento real pequeño", "INFLATED_LIST_PRICE": "🤡 Descuento falso (precio tachado inflado)",
-           "UNVERIFIED": "❔ Descuento sin verificar", "was": "antes", "real": "descuento real", "on": "en",
+           "UNVERIFIED": "❔ Descuento sin verificar", "NO_DISCOUNT": "⛔ Sin descuento real", "was": "antes", "real": "descuento real", "on": "en",
            "cheaper_in": "Más barato en", "coupon": "Cupón", "not_amazon": "Lo vende un vendedor externo",
            "hurry": "Los errores de precio duran poco ⏳", "target": "Precio objetivo alcanzado", "low": "Precio más bajo visto"},
     "it": {"PRICE_ERROR": "🚨 Possibile ERRORE DI PREZZO", "REAL_DEAL": "✅ Offerta reale verificata",
            "SMALL_REAL_DISCOUNT": "➖ Piccolo sconto reale", "INFLATED_LIST_PRICE": "🤡 Sconto falso (prezzo barrato gonfiato)",
-           "UNVERIFIED": "❔ Sconto non verificato", "was": "prima", "real": "sconto reale", "on": "su",
+           "UNVERIFIED": "❔ Sconto non verificato", "NO_DISCOUNT": "⛔ Nessuno sconto reale", "was": "prima", "real": "sconto reale", "on": "su",
            "cheaper_in": "Più economico su", "coupon": "Coupon", "not_amazon": "Venduto da un venditore terzo",
            "hurry": "Gli errori di prezzo durano poco ⏳", "target": "Prezzo obiettivo raggiunto", "low": "Prezzo più basso visto"},
     "de": {"PRICE_ERROR": "🚨 Möglicher PREISFEHLER", "REAL_DEAL": "✅ Geprüftes echtes Angebot",
            "SMALL_REAL_DISCOUNT": "➖ Kleiner echter Rabatt", "INFLATED_LIST_PRICE": "🤡 Fake-Rabatt (überhöhter Streichpreis)",
-           "UNVERIFIED": "❔ Rabatt nicht geprüft", "was": "statt", "real": "echter Rabatt", "on": "bei",
+           "UNVERIFIED": "❔ Rabatt nicht geprüft", "NO_DISCOUNT": "⛔ Kein echter Rabatt", "was": "statt", "real": "echter Rabatt", "on": "bei",
            "cheaper_in": "Günstiger bei", "coupon": "Coupon", "not_amazon": "Verkauf durch Drittanbieter",
            "hurry": "Preisfehler sind schnell weg ⏳", "target": "Zielpreis erreicht", "low": "Tiefster gesehener Preis"},
     "fr": {"PRICE_ERROR": "🚨 Possible ERREUR DE PRIX", "REAL_DEAL": "✅ Bon plan réel vérifié",
            "SMALL_REAL_DISCOUNT": "➖ Petite réduction réelle", "INFLATED_LIST_PRICE": "🤡 Fausse promo (prix barré gonflé)",
-           "UNVERIFIED": "❔ Réduction non vérifiée", "was": "au lieu de", "real": "réduction réelle", "on": "sur",
+           "UNVERIFIED": "❔ Réduction non vérifiée", "NO_DISCOUNT": "⛔ Pas de vraie réduction", "was": "au lieu de", "real": "réduction réelle", "on": "sur",
            "cheaper_in": "Moins cher sur", "coupon": "Coupon", "not_amazon": "Vendu par un vendeur tiers",
            "hurry": "Les erreurs de prix partent vite ⏳", "target": "Prix cible atteint", "low": "Prix le plus bas vu"},
     "pt": {"PRICE_ERROR": "🚨 Possível ERRO DE PREÇO", "REAL_DEAL": "✅ Oferta real verificada",
            "SMALL_REAL_DISCOUNT": "➖ Pequeno desconto real", "INFLATED_LIST_PRICE": "🤡 Desconto falso (preço riscado inflado)",
-           "UNVERIFIED": "❔ Desconto não verificado", "was": "antes", "real": "desconto real", "on": "na",
+           "UNVERIFIED": "❔ Desconto não verificado", "NO_DISCOUNT": "⛔ Sem desconto real", "was": "antes", "real": "desconto real", "on": "na",
            "cheaper_in": "Mais barato na", "coupon": "Cupom", "not_amazon": "Vendido por vendedor terceiro",
            "hurry": "Erros de preço acabam rápido ⏳", "target": "Preço alvo atingido", "low": "Menor preço visto"},
 }
@@ -124,8 +124,10 @@ def judge(offer: dict, min_real_discount: float = 30.0) -> dict:
     elif list_disc and list_disc >= 30 and real < 15:
         verdict = "INFLATED_LIST_PRICE"
         signals.append(f"Crossed-out price says -{list_disc:.0f} %, real discount is only {max(real, 0):.0f} %")
-    else:
+    elif real >= 10:
         verdict = "SMALL_REAL_DISCOUNT"
+    else:
+        verdict = "NO_DISCOUNT"  # not a deal at all: never shown
 
     all_prices = {cc: price, **others}
     cheapest = min(all_prices, key=all_prices.get)

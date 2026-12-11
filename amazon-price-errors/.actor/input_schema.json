@@ -348,10 +348,10 @@
     "maxDealsToVerify": {
       "title": "Max deals to verify per run",
       "type": "integer",
-      "default": 25,
+      "default": 15,
       "minimum": 1,
       "maximum": 300,
-      "description": "Biggest discounts first."
+      "description": "Biggest discounts first. Each verification takes ~5-15 s: for more than ~15 per run, raise the run Timeout in Run options."
     },
     "maxPagesPerSearch": {
       "title": "Result pages per search",
@@ -364,7 +364,7 @@
     "delaySeconds": {
       "title": "Delay between requests (seconds)",
       "type": "integer",
-      "default": 2,
+      "default": 1,
       "minimum": 0,
       "maximum": 20,
       "description": "Pause between requests. Higher is gentler with Amazon."
