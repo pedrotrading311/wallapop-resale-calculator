@@ -1,0 +1,30 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Amazon price errors and verified deals",
+  "properties": {
+    "deals": {
+      "type": "string",
+      "title": "Deals",
+      "description": "Verified price errors and real deals with verdict, real discount, reference price and links.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    },
+    "posts": {
+      "type": "string",
+      "title": "Ready to post",
+      "description": "Ready-to-publish post text for each deal.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=posts"
+    },
+    "report": {
+      "type": "string",
+      "title": "Visual report",
+      "description": "HTML report with all checked deals and the share of fake discounts.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/REPORT"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Run summary",
+      "description": "Counts of checked, found and delivered deals for this run.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/OUTPUT"
+    }
+  }
+}

@@ -5,6 +5,7 @@
   "description": "Find Amazon price errors and verified real deals on 17 marketplaces. Exposes fake discounts (30-day low, cross-country prices, price history), estimates Wallapop/Vinted resale profit, autopilot categories, watchlist with target price, VIP + public Telegram channels, Discord, webhooks, affiliate links, visual report.",
   "version": "2.0",
   "input": "./input_schema.json",
+  "output": "./output_schema.json",
   "dockerfile": "../Dockerfile",
   "storages": {
     "dataset": {
