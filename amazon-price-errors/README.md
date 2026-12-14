@@ -14,6 +14,20 @@ Many "-60 %" deals on Amazon are not deals: the crossed-out price was inflated. 
 | ➖ `SMALL_REAL_DISCOUNT` | Real, but small. |
 | ❔ `UNVERIFIED` | No independent reference was available. |
 
+## 🚀 Quick start — 1 click, no setup
+
+Pick one of the ready-made tasks (see the **Tasks** section of this page) and press **Start**:
+
+| Task | What it does |
+|---|---|
+| 🇪🇸 **Amazon Spain Price Errors & Real Deals** | Amazon.es — electronics, home, tools, toys, video games. Results in Spanish. |
+| 🇺🇸 **Amazon US Price Errors & Real Deals** | Amazon.com — same categories, fake "List Price" discounts filtered with Typical Price. |
+| 🇩🇪 **Amazon Germany Price Errors & Real Deals** | Amazon.de — same categories, EU 30-day lowest price check. Results in German. |
+
+Or open the input, type your own keywords (`Dyson`, `LEGO`, `PS5`…) and choose your marketplaces.
+
+**Example from a real run (Amazon US, keyword "Dyson", ~3 min):** 5 verified deals, including a 🚨 **price error** — a Dyson vacuum at **$269.95 vs a real price of ~$600 (-60 %)** — and 4 real deals between -36 % and -51 %. Products whose crossed-out price was inflated were filtered out automatically.
+
 ## ✨ Why this Actor
 
 | | This Actor | Typical Amazon scrapers & price trackers |
