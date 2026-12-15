@@ -1,0 +1,104 @@
+{
+  "actorSpecification": 1,
+  "name": "amazon-product-scraper",
+  "title": "Amazon Product Scraper – 17 Countries, Reviews, Real Discounts",
+  "description": "Scrape Amazon products by keyword, URL or ASIN on 17 marketplaces: price, list price, real discount check (30-day lowest price), brand, specs, Best Sellers Rank, images, variants, seller, stock and top reviews. Local IPs per country.",
+  "version": "1.0",
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "dockerfile": "../Dockerfile",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "views": {
+        "overview": {
+          "title": "Products",
+          "transformation": {
+            "fields": [
+              "image",
+              "title",
+              "brand",
+              "price",
+              "currency",
+              "listPrice",
+              "realDiscountPct",
+              "discountCheck",
+              "rating",
+              "reviewsCount",
+              "inStock",
+              "soldByAmazon",
+              "marketplace",
+              "url"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "image": {
+                "format": "image"
+              },
+              "url": {
+                "format": "link"
+              }
+            }
+          }
+        },
+        "details": {
+          "title": "Details",
+          "transformation": {
+            "fields": [
+              "asin",
+              "title",
+              "brand",
+              "price",
+              "currency",
+              "lowest30d",
+              "typicalPrice",
+              "coupon",
+              "seller",
+              "shipsFrom",
+              "isPrime",
+              "badges",
+              "bestSellersRank",
+              "breadcrumbs",
+              "features",
+              "specifications",
+              "variants",
+              "url"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "url": {
+                "format": "link"
+              }
+            }
+          }
+        },
+        "reviews": {
+          "title": "Top reviews",
+          "transformation": {
+            "fields": [
+              "asin",
+              "title",
+              "rating",
+              "reviewsCount",
+              "ratingHistogram",
+              "topReviews",
+              "url"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "url": {
+                "format": "link"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

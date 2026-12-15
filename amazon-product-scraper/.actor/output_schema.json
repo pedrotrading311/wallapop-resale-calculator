@@ -1,0 +1,30 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Amazon products",
+  "properties": {
+    "products": {
+      "type": "string",
+      "title": "Products",
+      "description": "Price, list price, real discount check, rating, stock and links.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview"
+    },
+    "details": {
+      "type": "string",
+      "title": "Details",
+      "description": "Brand, seller, Best Sellers Rank, specifications, variants and more.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=details"
+    },
+    "reviews": {
+      "type": "string",
+      "title": "Top reviews",
+      "description": "Rating histogram and top customer reviews per product.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=reviews"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Run summary",
+      "description": "Products collected, pages read and blocked requests.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/OUTPUT"
+    }
+  }
+}

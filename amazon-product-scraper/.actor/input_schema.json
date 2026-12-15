@@ -1,0 +1,201 @@
+{
+  "title": "Amazon Product Scraper – 17 countries",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "searchTerms": {
+      "title": "🔍 Search keywords",
+      "type": "array",
+      "editor": "stringList",
+      "description": "Products to search for, e.g. 'wireless earbuds', 'LEGO Technic', 'air fryer'. Each keyword is searched on every marketplace you select below. No URL needed.",
+      "prefill": [
+        "wireless earbuds"
+      ]
+    },
+    "startUrls": {
+      "title": "🔗 Amazon URLs",
+      "type": "array",
+      "editor": "requestListSources",
+      "description": "Optional. Any Amazon search, category, bestseller or product (/dp/) URL from one of the 17 supported marketplaces. The marketplace is taken from the URL."
+    },
+    "asins": {
+      "title": "🏷️ ASINs",
+      "type": "array",
+      "editor": "stringList",
+      "description": "Optional. Product codes like B0CHX3QBCH (checked on every selected marketplace), or 'de:B0CHX3QBCH' to pick one marketplace, or full product links."
+    },
+    "marketplaces": {
+      "title": "🌍 Marketplaces",
+      "type": "array",
+      "editor": "select",
+      "description": "Where to search keywords and look up ASINs. Each marketplace is read from an IP in its own country, so you get local prices and local delivery.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "us",
+          "uk",
+          "de",
+          "fr",
+          "it",
+          "es",
+          "nl",
+          "be",
+          "ie",
+          "pl",
+          "se",
+          "ca",
+          "mx",
+          "br",
+          "in",
+          "au",
+          "jp"
+        ],
+        "enumTitles": [
+          "Amazon.com 🇺🇸",
+          "Amazon.co.uk 🇬🇧",
+          "Amazon.de 🇩🇪",
+          "Amazon.fr 🇫🇷",
+          "Amazon.it 🇮🇹",
+          "Amazon.es 🇪🇸",
+          "Amazon.nl 🇳🇱",
+          "Amazon.com.be 🇧🇪",
+          "Amazon.ie 🇮🇪",
+          "Amazon.pl 🇵🇱",
+          "Amazon.se 🇸🇪",
+          "Amazon.ca 🇨🇦",
+          "Amazon.com.mx 🇲🇽",
+          "Amazon.com.br 🇧🇷",
+          "Amazon.in 🇮🇳",
+          "Amazon.com.au 🇦🇺",
+          "Amazon.co.jp 🇯🇵"
+        ]
+      },
+      "default": [
+        "us"
+      ]
+    },
+    "maxItemsPerSearch": {
+      "title": "Max products per keyword / URL",
+      "type": "integer",
+      "description": "How many products to collect from each keyword (per marketplace) or search URL. About 40 products per Amazon results page.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "sortBy": {
+      "title": "Sort keyword results by",
+      "type": "string",
+      "editor": "select",
+      "description": "Amazon's own sort order for keyword searches.",
+      "enum": [
+        "relevance",
+        "price_low",
+        "price_high",
+        "reviews",
+        "newest",
+        "bestsellers"
+      ],
+      "enumTitles": [
+        "Relevance",
+        "Price: low to high",
+        "Price: high to low",
+        "Customer reviews",
+        "Newest arrivals",
+        "Best sellers"
+      ],
+      "default": "relevance"
+    },
+    "scrapeProductDetails": {
+      "title": "Full product details",
+      "type": "boolean",
+      "description": "Open every product page: brand, bullet points, description, all images, specifications, Best Sellers Rank, seller, stock, variants, rating histogram, top reviews and the real-discount check. Turn off for a fast and cheap search-results-only run.",
+      "default": true
+    },
+    "includeReviews": {
+      "title": "Include top reviews",
+      "type": "boolean",
+      "description": "Add the top customer reviews shown on each product page (rating, title, text, date, verified purchase). Needs 'Full product details'.",
+      "default": true
+    },
+    "maxReviewsPerProduct": {
+      "title": "Max reviews per product",
+      "type": "integer",
+      "description": "Up to 20 top reviews per product (Amazon shows about 8-13 on the product page).",
+      "default": 10,
+      "minimum": 0,
+      "maximum": 20
+    },
+    "minPrice": {
+      "title": "Minimum price",
+      "type": "integer",
+      "description": "Optional. Skip products cheaper than this (in the marketplace currency)."
+    },
+    "maxPrice": {
+      "title": "Maximum price",
+      "type": "integer",
+      "description": "Optional. Skip products more expensive than this (in the marketplace currency)."
+    },
+    "minRating": {
+      "title": "Minimum star rating",
+      "type": "string",
+      "editor": "select",
+      "description": "Optional. Skip products rated below this.",
+      "enum": [
+        "0",
+        "3",
+        "3.5",
+        "4",
+        "4.5"
+      ],
+      "enumTitles": [
+        "Any",
+        "3+",
+        "3.5+",
+        "4+",
+        "4.5+"
+      ],
+      "default": "0"
+    },
+    "excludeSponsored": {
+      "title": "Skip sponsored results",
+      "type": "boolean",
+      "description": "Leave out sponsored (ad) products from keyword searches.",
+      "default": false
+    },
+    "onlyDiscounted": {
+      "title": "Only products with a crossed-out price",
+      "type": "boolean",
+      "description": "Keep only products shown with a list/was price. The real-discount check then tells you which discounts are genuine.",
+      "default": false
+    },
+    "maxConcurrency": {
+      "title": "Parallel product pages",
+      "type": "integer",
+      "description": "Product pages opened at the same time. 4 is fast and safe; higher values can raise blocks.",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 8,
+      "sectionCaption": "⚙️ Advanced"
+    },
+    "delaySeconds": {
+      "title": "Delay between requests (seconds)",
+      "type": "integer",
+      "description": "Pause between requests on the same connection. 0-1 is fine with residential proxies.",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 10
+    },
+    "proxy": {
+      "title": "Proxy",
+      "type": "object",
+      "editor": "proxy",
+      "description": "Default: Apify residential proxy in each marketplace's own country (best prices, fewest blocks). Choose your own only if you know why.",
+      "default": {
+        "useApifyProxy": true
+      },
+      "prefill": {
+        "useApifyProxy": true
+      }
+    }
+  }
+}
