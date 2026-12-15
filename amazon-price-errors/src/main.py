@@ -174,8 +174,10 @@ async def main() -> None:
             await Actor.fail(status_message="Watch mode: add at least one ASIN or Amazon product URL in 'Products'.")
             return
         if mode != "watch" and not (keywords or start_urls or categories):
-            await Actor.fail(status_message="Add at least one keyword, category or Amazon URL.")
-            return
+            # First-run friendly: nothing to search for -> autopilot on the most popular departments
+            categories = ["electronics", "videogames", "home", "toys", "tools"]
+            Actor.log.info("No keywords, categories or URLs given: using autopilot categories "
+                           "(electronics, video games, home, toys, tools). Add your own keywords to focus the search.")
 
         # Proxies: every marketplace is visited from an IP in ITS OWN country, so Amazon shows local prices,
         # local delivery and the EU 30-day reference (from abroad it adds import fees and hides them).
