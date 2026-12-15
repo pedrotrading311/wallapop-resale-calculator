@@ -473,7 +473,8 @@ async def main() -> None:
             base = {"title": a.nombre, "price": a.precio, "listPrice": a.tachado, "image": a.imagen,
                     "rating": a.rating, "reviews": a.reviews, "coupon": a.coupon}
             if a.tipo_tachado in ("typical", "was") and a.tachado:
-                base["typicalPrice"] = a.tachado  # Amazon-computed usual price (US Typical / UK Was Price)
+                if amazon.creible_tipico(a.precio, a.tachado, a.tachado):
+                    base["typicalPrice"] = a.tachado  # Amazon-computed usual price (US Typical / UK Was Price)
             do_verify = verify and i < max_verify
             async with sem:
                 if state["stop"] or (do_verify and seconds_left() < 45):

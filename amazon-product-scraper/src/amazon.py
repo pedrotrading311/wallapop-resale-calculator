@@ -73,6 +73,15 @@ except Exception:
     ENCODING = "gzip, deflate"
 
 
+def creible_tipico(precio: float, tipico: float, tachado: float | None) -> bool:
+    """A 'Typical/Was price' that only repeats the crossed-out price and is >3x today's price is almost always
+    a seller-inflated list price shown with Amazon's label (e.g. $19.97 earbuds 'typically' $199.99)."""
+    if not precio or not tipico:
+        return False
+    misma = tachado is not None and abs(tipico - tachado) < 0.01
+    return not (misma and tipico > precio * 3)
+
+
 def leer_precio(valor) -> float | None:
     """'1.299,99 €', '1,299.99', '₹1,299', '1 299 kr', '49,9' -> number."""
     if valor is None:
@@ -245,6 +254,8 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
                  por_amazon, stock, variantes,
                  imagen if imagen and imagen.startswith("http") else None,
                  rating if rating and rating <= 5 else None, int(reviews) if reviews else None, coupon)
+    if f.precio_tipico and f.precio and not creible_tipico(f.precio, f.precio_tipico, f.tachado):
+        f.precio_tipico = None
     f.texto_precio = re.sub(r"\s+", " ", bloque)[:500]
     return f
 
