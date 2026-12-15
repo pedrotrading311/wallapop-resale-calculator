@@ -185,11 +185,17 @@
       "minimum": 0,
       "maximum": 10
     },
+    "residentialFallback": {
+      "title": "Automatic residential fallback",
+      "type": "boolean",
+      "description": "Start with fast, low-cost proxies and switch automatically to residential IPs in each marketplace's country when Amazon blocks or shows foreign prices. Keeps runs cheap and reliable.",
+      "default": true
+    },
     "proxy": {
       "title": "Proxy",
       "type": "object",
       "editor": "proxy",
-      "description": "Default: Apify residential proxy in each marketplace's own country (best prices, fewest blocks). Choose your own only if you know why.",
+      "description": "Default: Apify proxy from each marketplace's country, with automatic residential fallback. Choose your own only if you know why.",
       "default": {
         "useApifyProxy": true
       },

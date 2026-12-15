@@ -52,12 +52,25 @@ VENDIDO_POR_AMAZON = re.compile(r"vendido por amazon|verkauf durch amazon|verkä
                                 r"venduto da amazon|verkocht door amazon|sprzedawany przez amazon|säljs av amazon|"
                                 r"sold by amazon|vendido pela amazon", re.I)
 # Amazon's own "usual price" outside the EU: Typical price (US/CA/AU), Was Price = 90-day median (UK)
-TIPICO = re.compile(r"(?:typical price|typical|was price|was)\s*:?\s*([£$€]|C\$|A\$)?\s?(\d[\d.,]*)", re.I)
+TIPICO = re.compile(r"\b(?:typical price|typical|was price|was)\s*:?\s*([£$€]|C\$|A\$)?\s?(\d[\d.,]*)", re.I)
+EU = {"es", "de", "it", "fr", "nl", "be", "ie", "pl", "se"}
+# words that, near a "30 days" text, mean returns/delivery and NOT the Omnibus price reference
+NO_REF_CONTEXT = re.compile(r"return|devoluci|devolver|rückgabe|zurückgeben|reso|restitu|retour|retourn|"
+                            r"zwrot|retur|garant|warrant|entrega|delivery|lieferung|consegna|livraison|bezorg|"
+                            r"dostaw|leverans|list price|precio de venta|preis:|prezzo:|uvp|rrp", re.I)
+PRICE_WORD = re.compile(r"precio|preis|prezzo|prix|prijs|cena|pris|price", re.I)
 RECOMENDADO = re.compile(r"(?:precio recomendado|pvp recomendado|pvpr|rrp|uvp|unverb\. preisempf\.?|"
                          r"prezzo consigliato|prix conseill[ée]|adviesprijs|list price|typical price|"
                          r"prezzo più basso recente|precio anterior|ehemaliger preis)\s*:?\s*([€£$]?\s?\d[\d.,\s]*(?:€)?)", re.I)
 SIN_STOCK = ("no disponible", "nicht verfügbar", "derzeit nicht", "indisponible", "non disponibile", "niet beschikbaar",
              "currently unavailable", "niedostępny", "inte tillgänglig", "não disponível", "在庫切れ")
+
+
+try:  # brotli makes Amazon pages ~25 % smaller than gzip -> cheaper proxy traffic
+    import brotli  # noqa: F401
+    ENCODING = "gzip, deflate, br"
+except Exception:
+    ENCODING = "gzip, deflate"
 
 
 def leer_precio(valor) -> float | None:
@@ -82,7 +95,7 @@ def leer_precio(valor) -> float | None:
 
 
 # Generic "…30 days…: 49,99 €" in any language, and labels that mean "previous price" under the EU Omnibus rule
-REF_30D_ANY = re.compile(r"30\s*(?:d[ií]as|tage[n]?|giorni|jours|dagen|dni|dagar|days)[^\d€£$]{0,30}?"
+REF_30D_ANY = re.compile(r"30\s*(?:\w+\s+)?(?:d[ií]as|tage[n]?|giorni|jours|dagen|dni|dagar|days)[^\d€£$]{0,30}?"
                          r"([€£$]?\s?\d[\d.,]*\s?(?:€|zł|kr)?)", re.I)
 ANTERIOR = re.compile(r"precio anterior|vorher|bisheriger preis|prezzo precedente|prix pr[ée]c[ée]dent|vorige prijs|"
                       r"poprzednia cena|tidigare pris|was price", re.I)
@@ -192,14 +205,21 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
     bloque = " ".join(_t(x) for x in soup.select(
         "#corePriceDisplay_desktop_feature_div, #corePrice_feature_div, #apex_desktop, #apex_offerDisplay_desktop, "
         "#buybox, #desktop_buybox"))
-    m = REF_30D.search(bloque or "") or REF_30D_ANY.search(bloque or "")
+    m = REF_30D.search(bloque or "") if pais in EU else None
+    if not m and pais in EU:
+        # generic "…30 days…: 49,99 €" only with a price word just before and no returns/delivery/list-price text
+        for g in REF_30D_ANY.finditer(bloque or ""):
+            ctx = (bloque or "")[max(0, g.start() - 60):g.end()]
+            if PRICE_WORD.search(ctx) and not NO_REF_CONTEXT.search(ctx):
+                m = g
+                break
     ref_anterior = None
     for b in soup.select(".basisPrice, [data-a-strike='true']"):
         etiqueta = _t(b.parent) if b.parent else ""
         if ANTERIOR.search(etiqueta):
             ref_anterior = leer_precio(_t(b.select_one(".a-offscreen")) or etiqueta)
             break
-    mt = TIPICO.search(bloque or "")
+    mt = TIPICO.search(bloque or "") if pais not in EU else None  # Typical/Was: Amazon US, CA, AU, UK, …
     vendedor = _t(soup.select_one('[offer-display-feature-name="desktop-merchant-info"] .offer-display-feature-text'))
     if vendedor:
         por_amazon = "amazon" in vendedor.lower()
@@ -233,7 +253,7 @@ def ficha(html: str, pais: str, asin: str) -> Ficha:
 FUERA = re.compile(r"Gravámenes a la importación|Cargos de importación|Importgebühren|Einfuhrabgaben|"
                    r"Liefern nach (?!Deutschland)|indirizzo di consegna: (?!Italia)|Oneri di importazione|"
                    r"Frais d'importation|Livraison (?:à|en) (?:États-Unis|Estonie)|"
-                   r"Invoerkosten", re.I)
+                   r"Invoerkosten|Import Fees Deposit|Import Charges|AmazonGlobal", re.I)
 
 SIN_RESULTADOS = re.compile(r"s-no-results|No results for|No hay resultados|Keine Ergebnisse|Nessun risultato|"
                             r"Aucun résultat|Geen resultaten|Brak wyników|Inga resultat|did not match any products|"
@@ -270,7 +290,7 @@ class Lector:
                 proxy = None
             cab = {"User-Agent": random.choice(NAVEGADORES), "Accept-Language": MARKETS[pais][4],
                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                   "Accept-Encoding": "gzip, deflate", "Upgrade-Insecure-Requests": "1"}
+                   "Accept-Encoding": ENCODING, "Upgrade-Insecure-Requests": "1"}
             try:
                 r = requests.get(url, headers=cab, timeout=25,
                                  proxies={"http": proxy, "https": proxy} if proxy else None)

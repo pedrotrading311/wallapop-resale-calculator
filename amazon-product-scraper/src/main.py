@@ -90,29 +90,50 @@ async def main() -> None:
         loop = asyncio.get_running_loop()
         needed = {cc for cc, *_ in searches} | {cc for cc, _ in products}
         proxy_input = inp.get("proxy") or {"useApifyProxy": True}
-        cfgs: dict = {}
+        # Cost control: cheap datacenter IPs first (from the marketplace's country when available);
+        # the Lector switches to local residential IPs automatically after repeated blocks or when
+        # Amazon shows the page as seen from abroad (import fees, foreign delivery address).
+        cc_code = {"uk": "GB"}
+        main_cfgs: dict = {}
+        res_cfgs: dict = {}
+        custom = bool(proxy_input.get("proxyUrls") or proxy_input.get("apifyProxyGroups"))
         try:
-            if proxy_input.get("proxyUrls") or proxy_input.get("apifyProxyGroups"):
+            if custom:
                 shared = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
-                cfgs = {c: shared for c in needed}
+                main_cfgs = {c: shared for c in needed}
             elif proxy_input.get("useApifyProxy", True):
                 for c in needed:
                     try:
-                        cfgs[c] = await Actor.create_proxy_configuration(
-                            groups=["RESIDENTIAL"], country_code={"uk": "GB"}.get(c, c.upper()))
+                        res_cfgs[c] = await Actor.create_proxy_configuration(
+                            groups=["RESIDENTIAL"], country_code=cc_code.get(c, c.upper()))
                     except Exception as e:
-                        Actor.log.warning("No local proxy for %s (%s)", c, e)
-                if not cfgs:
-                    shared = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
-                    cfgs = {c: shared for c in needed}
+                        Actor.log.warning("No residential proxy for %s (%s)", c, e)
+                    try:
+                        main_cfgs[c] = await Actor.create_proxy_configuration(country_code=cc_code.get(c, c.upper()))
+                    except Exception:
+                        pass
+                if not main_cfgs:
+                    try:
+                        shared = await Actor.create_proxy_configuration()
+                        main_cfgs = {c: shared for c in needed}
+                    except Exception:
+                        main_cfgs = dict(res_cfgs)
+                if not inp.get("residentialFallback", True):
+                    res_cfgs = {}
         except Exception as e:
             Actor.log.warning("Proxy setup: %s", e)
 
-        def ip(pais):
-            c = cfgs.get(pais) or (next(iter(cfgs.values())) if cfgs else None)
-            return asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30) if c else None
+        def ip_from(cfgs: dict):
+            if not cfgs:
+                return None
 
-        reader = amazon.Lector(ip if cfgs else None, None, pausa=float(inp.get("delaySeconds", 0.5)))
+            def f(pais):
+                c = cfgs.get(pais) or next(iter(cfgs.values()))
+                return asyncio.run_coroutine_threadsafe(c.new_url(), loop).result(30)
+            return f
+
+        reader = amazon.Lector(ip_from(main_cfgs), ip_from(res_cfgs) if res_cfgs is not main_cfgs else None,
+                               pausa=float(inp.get("delaySeconds", 0.5)))
         state = {"stop": False, "items": 0, "details": 0, "search_only": 0, "blocked_details": 0,
                  "search_pages": 0, "failed_searches": 0}
         seen: set = set()
@@ -225,7 +246,7 @@ async def main() -> None:
         summary = {"products": state["items"], "withFullDetails": state["details"],
                    "searchResultsOnly": state["search_only"], "productPagesBlocked": state["blocked_details"],
                    "searchPagesRead": state["search_pages"], "searchesBlocked": state["failed_searches"],
-                   "pagesFetched": reader.paginas, "blockedRequests": reader.bloqueos,
+                   "pagesFetched": reader.paginas, "blockedRequests": reader.bloqueos, "usedResidential": reader.respaldo,
                    "stoppedByChargeLimit": state["stop"]}
         await Actor.set_value("OUTPUT", summary)
         Actor.log.info("Done: %s", summary)

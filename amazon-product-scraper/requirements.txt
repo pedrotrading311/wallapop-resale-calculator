@@ -1,3 +1,4 @@
 apify>=2.0,<5
 requests>=2.31
 beautifulsoup4>=4.12
+brotli>=1.1
