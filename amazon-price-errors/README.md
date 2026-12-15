@@ -123,6 +123,10 @@ Example:
 
 Proxies are included. Filtered-out results are never charged. Set a **maximum cost per run** and the Actor stops cleanly when it is reached. Try it with the free Apify credit.
 
+## 🔗 Works great with
+
+- **[Amazon Product Scraper – 17 Countries, Reviews, Real Discounts](https://apify.com/glittering_ranking/amazon-product-scraper)** — full product data (brand, specs, Best Sellers Rank, images, variants, seller, top reviews) by keyword, URL or ASIN, with the same real-discount check.
+
 ## ❓ FAQ
 
 **Will Amazon honour a price error?** Sometimes. Price errors are often cancelled; the Actor tells you how likely it is a real error — buying is your decision. Items sold by Amazon are safer (`Only sold by Amazon`).
