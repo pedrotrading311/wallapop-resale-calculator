@@ -12,7 +12,12 @@ from .amazon import MARKETS, _t, leer_precio
 
 ASIN = re.compile(r"^[A-Z0-9]{10}$")
 ASIN_IN_LINK = re.compile(r"/dp/([A-Z0-9]{10})")
-MS_LINK = re.compile(r"/gp/movers-and-shakers/([^/?#]+)")
+MS_LINK = re.compile(r"/gp/(?:movers-and-shakers|new-releases|bestsellers)/([^/?#]+)")
+# Amazon lists, best trend signal first. Movers & Shakers can be empty ("no movers and shakers available")
+LISTS = [("movers-and-shakers", "Movers & Shakers (24 h sales-rank gainers)"),
+         ("new-releases", "Hot New Releases (new products already selling)"),
+         ("bestsellers", "Best Sellers")]
+EMPTY_LIST = re.compile(r"no movers and shakers available|data-client-recs-list=\"\[\]\"", re.I)
 
 # generic category -> words used for it in every marketplace (slug or menu text)
 CATEGORY_WORDS = {
@@ -46,20 +51,20 @@ STOP = {"with", "for", "and", "the", "von", "und", "für", "mit", "des", "les", 
         "nuevo", "neu", "nouveau", "nuovo", "pcs", "piezas", "stück", "pièces", "pezzi"}
 
 
-def ms_url(cc: str, slug: str = "") -> str:
-    return f"https://www.{MARKETS[cc][0]}/gp/movers-and-shakers/{slug}".rstrip("/") + ("/" if not slug else "")
+def ms_url(cc: str, slug: str = "", kind: str = "movers-and-shakers") -> str:
+    return f"https://www.{MARKETS[cc][0]}/gp/{kind}/{slug}".rstrip("/") + ("/" if not slug else "")
 
 
 def categories_menu(html: str) -> list:
     """[(slug, name)] from the category menu of a Movers & Shakers page."""
     soup = BeautifulSoup(html, "html.parser")
     out, seen = [], set()
-    for a in soup.select('a[href*="movers-and-shakers/"]'):
+    for a in soup.select('a[href*="movers-and-shakers/"], a[href*="new-releases/"], a[href*="bestsellers/"]'):
         m = MS_LINK.search(a.get("href", ""))
         if not m:
             continue
         slug = m.group(1)
-        if slug in seen or slug.startswith("ref=") or len(slug) > 60:
+        if slug in seen or slug.startswith("ref=") or len(slug) > 60 or not re.fullmatch(r"[\w-]+", slug):
             continue
         name = _t(a)
         if not name or len(name) > 80:
@@ -212,8 +217,9 @@ def _boxes_from_links(soup) -> list:
     the nearest ancestor that holds exactly one product."""
     boxes, seen = [], set()
     for a in soup.select('a[href*="/dp/"]'):
-        m = ASIN_IN_LINK.search(a.get("href", ""))
-        if not m or m.group(1) in seen:
+        href = a.get("href", "")
+        m = ASIN_IN_LINK.search(href)
+        if not m or m.group(1) in seen or "zg" not in href:  # only list links (ref=zg_...), never footer/ads
             continue
         seen.add(m.group(1))
         box = a
@@ -299,6 +305,11 @@ def verdict(match: str, target: dict | None, source: dict, max_buy: float | None
 
 def score(source: dict, presence: float, margin_ratio: float | None) -> int:
     gain = source.get("rankGainPct") or 0
-    momentum = 1.0 if source.get("isNewEntry") else min(1.0, math.log10(max(gain, 1)) / 4)  # 10,000 % -> 1
+    if source.get("isNewEntry"):
+        momentum = 1.0
+    elif gain:
+        momentum = min(1.0, math.log10(max(gain, 1)) / 4)  # 10,000 % -> 1
+    else:  # lists without rank gain: the higher in the list, the stronger the signal
+        momentum = max(0.2, 0.8 - (source.get("listPosition") or 50) / 125)
     m = 0.5 if margin_ratio is None else max(0.0, min(1.0, margin_ratio / 0.5))
     return int(round(100 * (0.4 * presence + 0.35 * momentum + 0.25 * m)))

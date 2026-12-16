@@ -12,6 +12,8 @@ Every day Amazon publishes its *Movers & Shakers*: the products whose sales rank
 | 🔴 `ALREADY_POPULAR` | Already a best seller in your country: probably too late. |
 | ⛔ `NO_MARGIN` | At this selling price, after fees, shipping and your profit, there is nothing left to pay for the product. |
 
+If Amazon's *Movers & Shakers* list is empty for a category (Amazon sometimes shows "no movers and shakers available"), the Actor automatically uses **Hot New Releases** (new products already selling), then **Best Sellers**. Every row says which list it came from (`sourceList`).
+
 Results come **sorted best first** with an `opportunityScore` (0–100) that combines momentum, presence in your country and margin.
 
 ## 🚀 Quick start — 1 click

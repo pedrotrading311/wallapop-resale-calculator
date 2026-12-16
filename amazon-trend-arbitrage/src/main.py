@@ -114,44 +114,55 @@ async def main() -> None:
                                pausa=float(inp.get("delaySeconds", 0.5)))
 
         # ------------------------------------------------------------ 1) rising products in the source countries
-        lists: list = []  # (cc, url, category label)
+        lists: list = []  # (cc, category slug or full URL, category label)
         for u in urls:
             cc = amazon.pais_de_url(u)
             if cc:
-                lists.append((cc, u, u.rstrip("/").rsplit("/", 1)[-1] or "list"))
+                lists.append((cc, u, u.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "list"))
             else:
                 Actor.log.warning("Not an Amazon URL from a supported marketplace, skipped: %s", u)
         if not urls:
             for cc in sources:
-                root = await asyncio.to_thread(reader.get, movers.ms_url(cc), cc)
-                menu = movers.categories_menu(root) if root else []
-                if root and not menu:
-                    movers.log_chunks(Actor.log, f"[{cc}] menu not recognised", movers.fingerprint(root))
+                menu = []
+                for kind, _ in movers.LISTS:  # category menu from whichever list page shows it
+                    root = await asyncio.to_thread(reader.get, movers.ms_url(cc, "", kind), cc)
+                    menu = movers.categories_menu(root) if root else []
+                    if menu:
+                        break
                 picked = movers.pick_categories(menu, wanted) if menu else []
                 found = {p[2] for p in picked}
                 for slug, name, _key in picked:
-                    lists.append((cc, movers.ms_url(cc, slug), name))
-                for key in wanted:  # menu unreadable or category not in it: try the usual slugs
-                    if key.lower() in found:
-                        continue
-                    for slug in movers.GUESSED_SLUGS.get(key.lower(), [key.lower()]):
-                        lists.append((cc, movers.ms_url(cc, slug), f"{key} (guessed)"))
-                        break
+                    lists.append((cc, slug, name))
+                for key in wanted:  # menu unreadable or category not in it: try the usual slug
+                    if key.lower() not in found:
+                        lists.append((cc, movers.GUESSED_SLUGS.get(key.lower(), [key.lower()])[0], key))
                 Actor.log.info("[%s] categories: %s", cc, ", ".join(x[2] for x in lists if x[0] == cc) or "none")
 
         risers: list = []  # (cc, category, item)
         seen: set = set()
         failed_lists = 0
-        for cc, url, label in lists:
+        for cc, target, label in lists:
             if seconds_left() < 120:
                 break
-            html = await asyncio.to_thread(reader.get, url, cc)
-            items = movers.list_items(html, cc) if html else []
+            if target.startswith("http"):  # user URL: read as given
+                tries = [(target, "your URL")]
+            else:  # category: Movers & Shakers first, then the next best list if it is empty
+                tries = [(movers.ms_url(cc, target, kind), name) for kind, name in movers.LISTS]
+            items, used, last_html = [], None, None
+            for url, list_name in tries:
+                html = await asyncio.to_thread(reader.get, url, cc)
+                last_html = html or last_html
+                items = movers.list_items(html, cc) if html else []
+                if items:
+                    used = list_name
+                    break
+                why = "empty list" if html and movers.EMPTY_LIST.search(html) else "nothing readable"
+                Actor.log.info("[%s] %s: %s (%s), trying the next list", cc, label, list_name, why)
             if not items:
                 failed_lists += 1
-                Actor.log.warning("[%s] no products read from %s", cc, url)
-                if html:
-                    movers.log_chunks(Actor.log, f"[{cc}] page", movers.fingerprint(html))
+                Actor.log.warning("[%s] no products read for %s", cc, label)
+                if last_html:
+                    movers.log_chunks(Actor.log, f"[{cc}] page", movers.fingerprint(last_html))
                 continue
             got = 0
             for it in items:
@@ -159,12 +170,14 @@ async def main() -> None:
                     break
                 if (cc, it["asin"]) in seen:
                     continue
-                if min_gain and not it["isNewEntry"] and (it["rankGainPct"] or 0) < min_gain:
+                if min_gain and it["rankGainPct"] is not None and not it["isNewEntry"] \
+                        and it["rankGainPct"] < min_gain:
                     continue
                 seen.add((cc, it["asin"]))
+                it["sourceList"] = used
                 risers.append((cc, label, it))
                 got += 1
-            Actor.log.info("[%s] %s: %d rising products", cc, label, got)
+            Actor.log.info("[%s] %s: %d products from %s", cc, label, got, used)
 
         # ------------------------------------------------------------ 2) check every product in every target country
         sem = asyncio.Semaphore(concurrency)
@@ -218,6 +231,7 @@ async def main() -> None:
                 "title": it.get("title"),
                 "image": it.get("image"),
                 "category": category,
+                "sourceList": it.get("sourceList"),
                 "sourceCountry": src,
                 "sourceMarketplace": MARKETS[src][1],
                 "listPosition": it.get("listPosition"),
