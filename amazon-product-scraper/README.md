@@ -90,6 +90,7 @@ No monthly fee. Proxies included. Products whose page could not be read are neve
 ## 🔗 Works great with
 
 - **[Amazon Price Error & Fake Discount Finder](https://apify.com/glittering_ranking/amazon-price-error-finder)** — finds price errors and verified real deals automatically, with Telegram/Discord alerts.
+- **[Amazon Trend Arbitrage – Rising Abroad, Not Yet Sold Here](https://apify.com/glittering_ranking/amazon-trend-arbitrage)** — products taking off on Amazon in one country that are still missing or small in yours, with the max price you can pay your supplier and still profit.
 
 ## ❓ FAQ
 

@@ -126,6 +126,7 @@ Proxies are included. Filtered-out results are never charged. Set a **maximum co
 ## 🔗 Works great with
 
 - **[Amazon Product Scraper – 17 Countries, Reviews, Real Discounts](https://apify.com/glittering_ranking/amazon-product-scraper)** — full product data (brand, specs, Best Sellers Rank, images, variants, seller, top reviews) by keyword, URL or ASIN, with the same real-discount check.
+- **[Amazon Trend Arbitrage – Rising Abroad, Not Yet Sold Here](https://apify.com/glittering_ranking/amazon-trend-arbitrage)** — products taking off on Amazon in one country that are still missing or small in yours, with the max price you can pay your supplier and still profit.
 
 ## ❓ FAQ
 

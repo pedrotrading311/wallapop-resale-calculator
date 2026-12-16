@@ -109,7 +109,7 @@ See the exact prices in the *Pricing* tab. Rows that could not be checked becaus
 ## 🔗 Works great with
 
 - [Amazon Product Scraper](https://apify.com/glittering_ranking/amazon-product-scraper) — full product data, reviews and a real-discount check for any product you find here.
-- [Amazon Price Error Finder](https://apify.com/glittering_ranking/amazon-price-error-finder) — real price errors and genuine deals across 17 countries.
+- [Amazon Price Error & Fake Discount Finder](https://apify.com/glittering_ranking/amazon-price-error-finder) — real price errors and genuine deals across 17 countries.
 
 ## ❓ FAQ
 
