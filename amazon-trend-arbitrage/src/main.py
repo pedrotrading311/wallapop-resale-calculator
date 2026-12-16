@@ -16,6 +16,7 @@ from .amazon import MARKETS
 FX_FALLBACK = {"EUR": 1.0, "USD": 1.08, "GBP": 0.85, "PLN": 4.3, "SEK": 11.3, "CAD": 1.5, "MXN": 20.0,
                "BRL": 6.0, "INR": 92.0, "AUD": 1.65, "JPY": 165.0}
 ECB = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+GREEN = ("NOT_SOLD_HERE_YET", "EARLY_OPPORTUNITY")
 
 
 def seconds_left() -> float:
@@ -248,7 +249,7 @@ async def main() -> None:
                 "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             }
             state["checked"] += 1
-            if only_opps and v not in ("NOT_SOLD_HERE_YET", "EARLY_OPPORTUNITY"):
+            if only_opps and v not in GREEN:
                 return
             rows.append(row)
 
@@ -256,17 +257,28 @@ async def main() -> None:
 
         # ------------------------------------------------------------ 3) best opportunities first
         rows.sort(key=lambda r: -r["opportunityScore"])
-        pushed, stopped = 0, False
+        pushed, stopped, found = 0, False, 0
         for r in rows:
             res = await Actor.push_data(r, charged_event_name="opportunity-checked")
             pushed += 1
             if res is not None and getattr(res, "event_charge_limit_reached", False):
                 stopped = True
                 break
+            if r["verdict"] in GREEN:  # extra event only when we actually found an opportunity
+                try:
+                    res = await Actor.charge(event_name="opportunity-found", count=1)
+                    found += 1
+                except Exception as e:  # event not configured (e.g. free/own runs): never fail the run
+                    Actor.log.debug("opportunity-found not charged: %s", e)
+                    res = None
+                if res is not None and getattr(res, "event_charge_limit_reached", False):
+                    stopped = True
+                    break
         counts: dict = {}
         for r in rows[:pushed]:
             counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
         summary = {"risingProductsFound": len(risers), "countryChecks": state["checked"], "results": pushed,
+                   "opportunitiesFound": found,
                    "verdicts": counts, "listsUnreadable": failed_lists, "checksSkippedBlocked": state["blocked"],
                    "exchangeRates": fx_source, "pagesFetched": reader.paginas, "blockedRequests": reader.bloqueos,
                    "usedResidential": reader.respaldo, "stoppedByChargeLimit": stopped,

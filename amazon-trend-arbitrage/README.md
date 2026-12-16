@@ -86,7 +86,15 @@ Field names and what they hold (values below are only an illustration of the for
 
 ## 💵 Pricing
 
-Pay per result: you are charged only for each product × country checked and returned (`opportunity-checked`). Rows that could not be checked because Amazon blocked the request are **not returned and not charged**. Use *Only show opportunities* to pay only for 🟢 results.
+**You pay mostly when we find something.**
+
+| Event | When |
+|---|---|
+| Run start | Once per run (reading the rising-product lists). |
+| `opportunity-checked` | Each product × country checked and returned. Small fee. |
+| `opportunity-found` | Extra, **only** for 🟢 `NOT_SOLD_HERE_YET` / `EARLY_OPPORTUNITY` results. |
+
+See the exact prices in the *Pricing* tab. Rows that could not be checked because Amazon blocked the request are **not returned and not charged**. Use *Only show opportunities* to skip paying for 🟡/🔴 rows, and set a spending limit in Apify if you want a hard cap.
 
 ## ⚠️ Good to know
 
