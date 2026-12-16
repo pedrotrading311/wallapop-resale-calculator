@@ -144,7 +144,8 @@ def list_items(html: str, cc: str) -> list:
     soup = BeautifulSoup(html, "html.parser")
     recs = _recs_json(soup)
     boxes = soup.select('[id="gridItemRoot"]') or soup.select(".zg-grid-general-faceout") \
-        or soup.select("li.zg-item-immersion, div.zg-item") or soup.select("[data-asin]")
+        or soup.select("li.zg-item-immersion, div.zg-item") or soup.select("[data-asin]") \
+        or _boxes_from_links(soup)
     dom = MARKETS[cc][0]
     out, seen = [], set()
     for box in boxes:
@@ -192,7 +193,54 @@ def list_items(html: str, cc: str) -> list:
             "reviewsCount": reviews, "image": img.get("src") if img is not None else None,
             "url": f"https://www.{dom}/dp/{asin}",
         })
+    # last resort: products only present in the embedded JSON (no visible cards)
+    for asin, meta in recs.items():
+        if asin in seen:
+            continue
+        seen.add(asin)
+        out.append({"asin": asin, "title": None, "listPosition": meta.get("position") or len(out) + 1,
+                    "salesRankNow": meta.get("now"), "salesRankBefore": meta.get("before"),
+                    "rankGainPct": meta.get("gainPct"), "isNewEntry": bool(meta.get("now") and not meta.get("before")),
+                    "price": None, "rating": None, "reviewsCount": None, "image": None,
+                    "url": f"https://www.{dom}/dp/{asin}"})
+    out.sort(key=lambda x: x["listPosition"] or 999)
     return out
+
+
+def _boxes_from_links(soup) -> list:
+    """Cards rebuilt from product links when Amazon changes its CSS classes: for each product link, climb to
+    the nearest ancestor that holds exactly one product."""
+    boxes, seen = [], set()
+    for a in soup.select('a[href*="/dp/"]'):
+        m = ASIN_IN_LINK.search(a.get("href", ""))
+        if not m or m.group(1) in seen:
+            continue
+        seen.add(m.group(1))
+        box = a
+        for _ in range(6):
+            par = box.parent
+            if par is None:
+                break
+            asins = {x.group(1) for x in (ASIN_IN_LINK.search(l.get("href", ""))
+                                          for l in par.select('a[href*="/dp/"]')) if x}
+            if len(asins) > 1:
+                break
+            box = par
+        boxes.append(box)
+    return boxes
+
+
+def fingerprint(html: str) -> str:
+    """Short description of a page we could not read, for the log (to adapt the parser quickly)."""
+    if not html:
+        return "empty page"
+    soup = BeautifulSoup(html, "html.parser")
+    title = _t(soup.title) if soup.title else ""
+    marks = {k: html.count(k) for k in ("/dp/", "data-asin", "gridItemRoot", "zg-bdg", "p13n",
+                                        "data-client-recs-list", "movers-and-shakers", "zg_bsms", "%")}
+    i = html.find("/dp/")
+    snip = re.sub(r"\s+", " ", html[max(0, i - 700): i + 500]) if i >= 0 else re.sub(r"\s+", " ", html[:900])
+    return f"title={title[:90]!r} size={len(html)} marks={marks} snippet={snip}"
 
 
 def tokens(s: str) -> list:
