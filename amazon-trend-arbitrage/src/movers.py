@@ -290,9 +290,15 @@ def verdict(match: str, target: dict | None, source: dict, max_buy: float | None
                      "name). First-mover opportunity if you can source it.")
         return "NOT_SOLD_HERE_YET", 1.0, notes
     r_t = main_rank((target or {}).get("bestSellersRank") or [])
+    if match == "SAME_ASIN" and not (target or {}).get("price") and r_t is None:
+        notes.append("The same product page exists here but shows no price and no sales rank: probably unavailable "
+                     "or out of stock right now. Worth a manual look, not a confirmed opportunity.")
+        return "LISTED_NO_OFFER", 0.45, notes
     rev_t = (target or {}).get("reviewsCount")
     rev_s = source.get("reviewsCount")
-    early = (r_t is None or r_t > 5000) or (rev_s and rev_t is not None and rev_t < rev_s * 0.2)
+    # Amazon pools reviews of the same ASIN across countries, so reviews only help for a different listing
+    few_reviews = match != "SAME_ASIN" and rev_s and rev_t is not None and rev_t < rev_s * 0.2
+    early = (r_t is not None and r_t > 5000) or few_reviews or (r_t is None and (target or {}).get("price"))
     if early:
         notes.append("Taking off in the source country but still small here (low sales rank or few reviews).")
         return "EARLY_OPPORTUNITY", 0.8, notes

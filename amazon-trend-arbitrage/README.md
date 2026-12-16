@@ -8,11 +8,12 @@ Every day Amazon publishes its *Movers & Shakers*: the products whose sales rank
 |---|---|
 | 🟢 `NOT_SOLD_HERE_YET` | Rising in the source country, not found in yours. First-mover window. |
 | 🟢 `EARLY_OPPORTUNITY` | Already listed in your country but still small (low sales rank or few reviews). |
+| 🟡 `LISTED_NO_OFFER` | The same product page exists in your country but shows no price or sales rank (probably unavailable / out of stock). Worth a manual look. |
 | 🟡 `GROWING_HERE` | Selling in your country and growing: competition is forming. |
 | 🔴 `ALREADY_POPULAR` | Already a best seller in your country: probably too late. |
 | ⛔ `NO_MARGIN` | At this selling price, after fees, shipping and your profit, there is nothing left to pay for the product. |
 
-If Amazon's *Movers & Shakers* list is empty for a category (Amazon sometimes shows "no movers and shakers available"), the Actor automatically uses **Hot New Releases** (new products already selling), then **Best Sellers**. Every row says which list it came from (`sourceList`).
+If Amazon's *Movers & Shakers* list is empty for a category (Amazon sometimes shows "no movers and shakers available"), the Actor automatically uses **Hot New Releases** (new products already selling), then **Best Sellers**. Every row says which list it came from (`sourceList`). The source price is read from the product page itself (`sourcePriceOnList` shows the list-card price when it differed).
 
 Results come **sorted best first** with an `opportunityScore` (0–100) that combines momentum, presence in your country and margin.
 

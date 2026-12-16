@@ -188,12 +188,31 @@ async def main() -> None:
             html = await asyncio.to_thread(reader.get, f"https://www.{MARKETS[cc][0]}/dp/{asin}", cc)
             return detail.product(html, cc, asin, 0) if html else None
 
+        src_details: dict = {}
+
+        async def source_detail(src: str, it: dict) -> None:
+            """Exact price/reviews from the source product page (list cards can show a variant's price)."""
+            key = (src, it["asin"])
+            if key not in src_details:
+                src_details[key] = asyncio.ensure_future(fetch_product(src, it["asin"]))
+            d = await src_details[key]
+            if d and not it.get("_detailed"):
+                it["_detailed"] = True
+                if d.get("price"):
+                    if it.get("price") and abs(d["price"] - it["price"]) > 0.01:
+                        it["listCardPrice"] = it["price"]
+                    it["price"] = d["price"]
+                it["reviewsCount"] = d.get("reviewsCount") or it.get("reviewsCount")
+                it["rating"] = d.get("rating") or it.get("rating")
+                it["title"] = d.get("title") or it.get("title")
+
         async def check(src: str, category: str, it: dict, tgt: str) -> None:
             if seconds_left() < 45:
                 return
             async with sem:
                 if seconds_left() < 45:
                     return
+                await source_detail(src, it)
                 match, sim, target = "NOT_FOUND", None, None
                 target = await fetch_product(tgt, it["asin"])
                 if target:
@@ -240,6 +259,7 @@ async def main() -> None:
                 "rankGainPct": it.get("rankGainPct"),
                 "isNewEntry": it.get("isNewEntry"),
                 "sourcePrice": it.get("price"),
+                "sourcePriceOnList": it.get("listCardPrice"),
                 "sourceCurrency": src_cur,
                 "sourceRating": it.get("rating"),
                 "sourceReviews": it.get("reviewsCount"),
