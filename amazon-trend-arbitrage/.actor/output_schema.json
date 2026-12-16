@@ -1,0 +1,24 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Cross-country product opportunities",
+  "properties": {
+    "opportunities": {
+      "type": "string",
+      "title": "Opportunities",
+      "description": "Best first: verdict, score, rank gain, target-country status and the max buy price.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=opportunities"
+    },
+    "money": {
+      "type": "string",
+      "title": "Money",
+      "description": "Selling price, max buy cost, import profit and the assumptions used.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=money"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Run summary",
+      "description": "Top 10 opportunities, verdict counts, pages read and blocked requests.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/OUTPUT"
+    }
+  }
+}

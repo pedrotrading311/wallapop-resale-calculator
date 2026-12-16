@@ -1,0 +1,43 @@
+{
+  "actorSpecification": 1,
+  "name": "amazon-trend-arbitrage",
+  "title": "Amazon Trend Arbitrage – Products Rising Abroad, Not Yet Sold Here",
+  "description": "Find products taking off on Amazon in one country (Movers & Shakers) that are still missing or small in yours, across 17 marketplaces, with the max price you can pay your supplier and still profit. For TikTok Shop, Amazon, eBay and dropshipping sellers.",
+  "version": "1.0",
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "dockerfile": "../Dockerfile",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "views": {
+        "opportunities": {
+          "title": "Opportunities",
+          "transformation": {
+            "fields": ["image", "verdict", "opportunityScore", "title", "category", "sourceCountry", "rankGainPct",
+                       "isNewEntry", "salesRankNow", "salesRankBefore", "targetCountry", "matchType",
+                       "targetMainRank", "targetReviews", "sellPrice", "maxBuyCost", "targetCurrency", "sourceUrl",
+                       "targetUrl"]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "image": {"format": "image"},
+              "sourceUrl": {"format": "link"},
+              "targetUrl": {"format": "link"}
+            }
+          }
+        },
+        "money": {
+          "title": "Money",
+          "transformation": {
+            "fields": ["verdict", "title", "targetCountry", "sellPrice", "sellPriceSource", "targetCurrency",
+                       "maxBuyCost", "sourcePrice", "sourceCurrency", "sourcePriceConverted", "importProfitPerUnit",
+                       "importMarginPct", "assumptions", "notes"]
+          },
+          "display": {"component": "table"}
+        }
+      }
+    }
+  }
+}

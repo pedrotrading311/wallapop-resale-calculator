@@ -1,0 +1,224 @@
+{
+  "title": "Amazon Trend Arbitrage – products taking off abroad, not yet in your country",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "sourceCountries": {
+      "title": "Where to spot rising products (source)",
+      "type": "array",
+      "description": "Amazon marketplaces whose 'Movers & Shakers' lists (biggest sales-rank gainers in the last 24 h) are scanned. The US usually leads trends.",
+      "editor": "select",
+      "items": {
+        "type": "string",
+        "enum": [
+          "us",
+          "uk",
+          "de",
+          "es",
+          "it",
+          "fr",
+          "nl",
+          "be",
+          "ie",
+          "pl",
+          "se",
+          "ca",
+          "mx",
+          "br",
+          "in",
+          "au",
+          "jp"
+        ],
+        "enumTitles": [
+          "🇺🇸 United States",
+          "🇬🇧 United Kingdom",
+          "🇩🇪 Germany",
+          "🇪🇸 Spain",
+          "🇮🇹 Italy",
+          "🇫🇷 France",
+          "🇳🇱 Netherlands",
+          "🇧🇪 Belgium",
+          "🇮🇪 Ireland",
+          "🇵🇱 Poland",
+          "🇸🇪 Sweden",
+          "🇨🇦 Canada",
+          "🇲🇽 Mexico",
+          "🇧🇷 Brazil",
+          "🇮🇳 India",
+          "🇦🇺 Australia",
+          "🇯🇵 Japan"
+        ]
+      },
+      "prefill": [
+        "us"
+      ],
+      "default": [
+        "us"
+      ]
+    },
+    "targetCountries": {
+      "title": "Where you want to sell (target)",
+      "type": "array",
+      "description": "Each rising product is checked here: is it missing, still small or already a best seller? Selling on TikTok Shop, eBay, Wallapop or your own store in these countries works the same way.",
+      "editor": "select",
+      "items": {
+        "type": "string",
+        "enum": [
+          "es",
+          "de",
+          "it",
+          "fr",
+          "uk",
+          "us",
+          "nl",
+          "be",
+          "ie",
+          "pl",
+          "se",
+          "ca",
+          "mx",
+          "br",
+          "in",
+          "au",
+          "jp"
+        ],
+        "enumTitles": [
+          "🇪🇸 Spain",
+          "🇩🇪 Germany",
+          "🇮🇹 Italy",
+          "🇫🇷 France",
+          "🇬🇧 United Kingdom",
+          "🇺🇸 United States",
+          "🇳🇱 Netherlands",
+          "🇧🇪 Belgium",
+          "🇮🇪 Ireland",
+          "🇵🇱 Poland",
+          "🇸🇪 Sweden",
+          "🇨🇦 Canada",
+          "🇲🇽 Mexico",
+          "🇧🇷 Brazil",
+          "🇮🇳 India",
+          "🇦🇺 Australia",
+          "🇯🇵 Japan"
+        ]
+      },
+      "prefill": [
+        "es",
+        "de"
+      ],
+      "default": [
+        "es",
+        "de"
+      ]
+    },
+    "categories": {
+      "title": "Categories",
+      "type": "array",
+      "description": "Generic names work in every country: kitchen, home, toys, beauty, health, electronics, sports, pets, baby, tools, videogames, computers, fashion, automotive, office. You can also type a word from the Amazon category name.",
+      "editor": "stringList",
+      "prefill": [
+        "kitchen",
+        "home",
+        "toys"
+      ],
+      "default": [
+        "kitchen",
+        "home",
+        "toys"
+      ]
+    },
+    "maxProductsPerCategory": {
+      "title": "Rising products per category",
+      "type": "integer",
+      "description": "Top N products of each Movers & Shakers list (Amazon shows up to 100). Each one is checked in every target country.",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 10,
+      "prefill": 10
+    },
+    "minRankGainPct": {
+      "title": "Minimum sales-rank gain (%)",
+      "type": "integer",
+      "description": "Skip products that rose less than this in 24 h (new entries are always kept). 0 = keep all.",
+      "minimum": 0,
+      "default": 0
+    },
+    "onlyOpportunities": {
+      "title": "Only show opportunities",
+      "type": "boolean",
+      "description": "Return only NOT_SOLD_HERE_YET and EARLY_OPPORTUNITY results (you are charged only for what is returned).",
+      "default": false
+    },
+    "platformFeePct": {
+      "sectionCaption": "💰 Your numbers (for the max buy price)",
+      "title": "Platform fees (%)",
+      "type": "integer",
+      "description": "Total % the platform where you sell keeps (commission + payment + affiliate). Amazon is often around 15 %; check your own platform's current fees.",
+      "minimum": 0,
+      "maximum": 80,
+      "default": 15
+    },
+    "shippingCostPerUnit": {
+      "title": "Shipping / handling cost per unit",
+      "type": "number",
+      "description": "Your cost per unit, in the target country's currency.",
+      "minimum": 0,
+      "default": 0
+    },
+    "targetProfitPct": {
+      "title": "Profit you want (% of the selling price)",
+      "type": "integer",
+      "description": "Used to compute 'maxBuyCost': the most you can pay your supplier per unit and still earn this.",
+      "minimum": 0,
+      "maximum": 90,
+      "default": 20
+    },
+    "startUrls": {
+      "sectionCaption": "Advanced",
+      "title": "Start URLs (optional)",
+      "type": "array",
+      "description": "Paste any Amazon 'Movers & Shakers' or 'Best Sellers' page instead of categories, e.g. https://www.amazon.com/gp/movers-and-shakers/kitchen",
+      "editor": "requestListSources"
+    },
+    "matchSimilarProducts": {
+      "title": "Find the same product under another listing",
+      "type": "boolean",
+      "description": "If the exact product (same ASIN) is not on the target marketplace, search it by title and accept a close match. Turn off for exact-ASIN only (cheaper).",
+      "default": true
+    },
+    "maxConcurrency": {
+      "title": "Parallel requests",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 4,
+      "description": "How many product pages are read at the same time."
+    },
+    "delaySeconds": {
+      "title": "Pause between requests (seconds)",
+      "type": "number",
+      "minimum": 0,
+      "default": 0.5,
+      "description": "Small pause after each page, to stay polite and avoid blocks."
+    },
+    "residentialFallback": {
+      "title": "Residential proxy fallback",
+      "type": "boolean",
+      "description": "Switch to local residential IPs automatically if Amazon blocks the cheaper ones.",
+      "default": true
+    },
+    "proxy": {
+      "title": "Proxy",
+      "type": "object",
+      "description": "Leave the default: Apify Proxy with an IP in each marketplace's country.",
+      "editor": "proxy",
+      "prefill": {
+        "useApifyProxy": true
+      },
+      "default": {
+        "useApifyProxy": true
+      }
+    }
+  },
+  "required": []
+}
