@@ -236,7 +236,9 @@ async def main() -> None:
             sell = (target or {}).get("price") or src_price_conv
             sell_from = "target listing" if (target or {}).get("price") else "source price converted"
             max_buy = round(sell * (1 - fee - profit) - shipping, 2) if sell else None
-            import_profit = round(sell * (1 - fee) - shipping - src_price_conv, 2) if sell and src_price_conv else None
+            # only meaningful with a real local price (with the converted source price it would just equal -fees)
+            local = (target or {}).get("price")
+            import_profit = round(local * (1 - fee) - shipping - src_price_conv, 2) if local and src_price_conv else None
             v, presence, notes = movers.verdict(match, target, it, max_buy)
             if sell_from == "source price converted" and sell:
                 notes.append("No local price here: selling price estimated from the source-country price.")
