@@ -288,6 +288,8 @@ class Lector:
         self.seguidos = 0
         self.respaldo = False
         self.fuera = 0
+        self.errores = 0          # network/proxy errors (not Amazon blocks)
+        self.ultimo_error = None
 
     def _proxy(self, pais: str):
         f = self.nueva_ip_respaldo if (self.respaldo and self.nueva_ip_respaldo) else self.nueva_ip
@@ -305,7 +307,14 @@ class Lector:
             try:
                 r = requests.get(url, headers=cab, timeout=25,
                                  proxies={"http": proxy, "https": proxy} if proxy else None)
-            except requests.RequestException:
+            except requests.RequestException as e:
+                # proxy/connection error (e.g. no cheap IP in that country): count it like a block so we
+                # switch to residential IPs instead of failing silently
+                self.errores += 1
+                self.ultimo_error = f"{type(e).__name__}: {str(e)[:160]}"
+                self.seguidos += 1
+                if self.seguidos >= 2 and self.nueva_ip_respaldo and not self.respaldo:
+                    self.respaldo = True
                 time.sleep(self.pausa)
                 continue
             if r.status_code == 200 and FUERA.search(r.text) and self.nueva_ip_respaldo and not self.respaldo \

@@ -299,7 +299,8 @@ async def main() -> None:
                    "opportunitiesFound": found,
                    "verdicts": counts, "listsUnreadable": failed_lists, "checksSkippedBlocked": state["blocked"],
                    "exchangeRates": fx_source, "pagesFetched": reader.paginas, "blockedRequests": reader.bloqueos,
-                   "usedResidential": reader.respaldo, "stoppedByChargeLimit": stopped,
+                   "usedResidential": reader.respaldo,
+                   "networkErrors": reader.errores, "lastNetworkError": reader.ultimo_error, "stoppedByChargeLimit": stopped,
                    "top": [{k: r[k] for k in ("verdict", "opportunityScore", "title", "sourceCountry", "targetCountry",
                                               "maxBuyCost", "targetCurrency")} for r in rows[:10]]}
         await Actor.set_value("OUTPUT", summary)
