@@ -126,7 +126,7 @@ async def main() -> None:
                 root = await asyncio.to_thread(reader.get, movers.ms_url(cc), cc)
                 menu = movers.categories_menu(root) if root else []
                 if root and not menu:
-                    Actor.log.warning("[%s] category menu not recognised: %s", cc, movers.fingerprint(root)[:1500])
+                    movers.log_chunks(Actor.log, f"[{cc}] menu not recognised", movers.fingerprint(root))
                 picked = movers.pick_categories(menu, wanted) if menu else []
                 found = {p[2] for p in picked}
                 for slug, name, _key in picked:
@@ -151,7 +151,7 @@ async def main() -> None:
                 failed_lists += 1
                 Actor.log.warning("[%s] no products read from %s", cc, url)
                 if html:
-                    Actor.log.warning("[%s] page fingerprint: %s", cc, movers.fingerprint(html)[:1500])
+                    movers.log_chunks(Actor.log, f"[{cc}] page", movers.fingerprint(html))
                 continue
             got = 0
             for it in items:

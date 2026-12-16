@@ -238,9 +238,19 @@ def fingerprint(html: str) -> str:
     title = _t(soup.title) if soup.title else ""
     marks = {k: html.count(k) for k in ("/dp/", "data-asin", "gridItemRoot", "zg-bdg", "p13n",
                                         "data-client-recs-list", "movers-and-shakers", "zg_bsms", "%")}
-    i = html.find("/dp/")
-    snip = re.sub(r"\s+", " ", html[max(0, i - 700): i + 500]) if i >= 0 else re.sub(r"\s+", " ", html[:900])
-    return f"title={title[:90]!r} size={len(html)} marks={marks} snippet={snip}"
+    parts = [f"title={title[:90]!r} size={len(html)} marks={marks}"]
+    for key, before, after in (("data-client-recs-list", 0, 1400), ("zg-bdg", 600, 900),
+                               ("movers-and-shakers/", 300, 500)):
+        i = html.find(key)
+        if i >= 0:
+            parts.append(f"[{key}] " + re.sub(r"\s+", " ", html[max(0, i - before): i + after]))
+    return "\n".join(parts)
+
+
+def log_chunks(log, prefix: str, text: str, size: int = 700) -> None:
+    """Apify cuts very long log lines: print in short pieces."""
+    for n, i in enumerate(range(0, len(text), size)):
+        log.warning("%s #%d: %s", prefix, n, text[i:i + size].replace("\n", " | "))
 
 
 def tokens(s: str) -> list:
