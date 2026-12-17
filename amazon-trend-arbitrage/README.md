@@ -111,6 +111,8 @@ See the exact prices in the *Pricing* tab. Rows that could not be checked becaus
 - [Amazon Product Scraper](https://apify.com/glittering_ranking/amazon-product-scraper) — full product data, reviews and a real-discount check for any product you find here.
 - [Amazon Price Error & Fake Discount Finder](https://apify.com/glittering_ranking/amazon-price-error-finder) — real price errors and genuine deals across 17 countries.
 
+📖 Walkthrough with a real run: [How I find products trending in the US that nobody sells in Spain yet](https://dev.to/glittering_ranking/how-i-find-products-trending-in-the-us-that-nobody-sells-in-spain-yet-368e)
+
 ## ❓ FAQ
 
 **Is this TikTok Shop data?** No. It uses Amazon's public sales-rank movements, which show real buying demand. Many products that explode on TikTok Shop show up here too, and you can sell what you find on any platform.
